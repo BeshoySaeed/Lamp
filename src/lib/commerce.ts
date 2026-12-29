@@ -1,0 +1,178 @@
+import { randomUUID } from "node:crypto";
+import { cookies } from "next/headers";
+import { db } from "./db";
+import { localStore } from "./local";
+import { sampleProducts, type Product } from "./catalog";
+import { cartSchema, type CartLine } from "./schema";
+import { configurationQuote, demand, type LampPart } from "./part-stock";
+import { readParts } from "./parts-store";
+
+const keyOf = (line: CartLine) =>
+  [line.slug, line.config.shade, line.config.stem, line.config.finish].join(
+    "/",
+  );
+const cartCookie = "vesper_cart";
+type SellableLamp = Pick<
+  Product,
+  "slug" | "name" | "image" | "price" | "stock" | "config" | "customizable"
+>;
+
+export async function readCart() {
+  const id = (await cookies()).get(cartCookie)?.value;
+  if (!id || !/^[\da-z-]{20,60}$/.test(id))
+    return { id: null, lines: [] as CartLine[] };
+  const items = db
+    ? (await db.cart.findUnique({ where: { id } }))?.items
+    : JSON.parse(
+        String(
+          localStore()
+            .prepare("SELECT value FROM records WHERE key=?")
+            .get("cart:" + id)?.value ?? "[]",
+        ),
+      );
+  return { id, lines: cartSchema.safeParse(items).data ?? [] };
+}
+
+function merge(
+  lines: CartLine[],
+  line: CartLine,
+  operation: "add" | "set" | "remove",
+) {
+  const key = keyOf(line);
+  const current = lines.find((item) => keyOf(item) === key);
+  const quantity =
+    operation === "add"
+      ? (current?.quantity ?? 0) + line.quantity
+      : line.quantity;
+  const rest = lines.filter((item) => keyOf(item) !== key);
+  return cartSchema.parse(
+    operation === "remove" ? rest : [...rest, { ...line, quantity }],
+  );
+}
+
+export async function updateCart(
+  line: CartLine,
+  operation: "add" | "set" | "remove",
+) {
+  const jar = await cookies();
+  const state = await readCart();
+  const id = state.id ?? randomUUID();
+  const [available, parts] = await Promise.all([liveProducts(), readParts()]);
+  const next = (lines: CartLine[]) => {
+    const result = merge(lines, line, operation);
+    if (operation !== "remove") {
+      const priced = priceLines(result, available, parts);
+      if (!priced.find((item) => keyOf(item) === keyOf(line))?.available) {
+        throw Error("This configuration or quantity is unavailable.");
+      }
+    }
+    return result;
+  };
+  if (db) {
+    await db.$transaction(async (tx) => {
+      await tx.cart.upsert({
+        where: { id },
+        create: { id, items: [] },
+        update: { updatedAt: new Date() },
+      });
+      await tx.$queryRaw`SELECT id FROM "Cart" WHERE id = ${id} FOR UPDATE`;
+      const cart = await tx.cart.findUniqueOrThrow({ where: { id } });
+      await tx.cart.update({
+        where: { id },
+        data: { items: next(cartSchema.parse(cart.items)) },
+      });
+    });
+  } else {
+    const local = localStore();
+    const current = cartSchema.parse(
+      JSON.parse(
+        String(
+          local
+            .prepare("SELECT value FROM records WHERE key=?")
+            .get("cart:" + id)?.value ?? "[]",
+        ),
+      ),
+    );
+    local
+      .prepare(
+        "INSERT INTO records VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run("cart:" + id, JSON.stringify(next(current)));
+  }
+  jar.set(cartCookie, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.APP_URL?.startsWith("https:") ?? false,
+    maxAge: 60 * 60 * 24 * 30,
+    path: "/",
+  });
+}
+
+export async function liveProducts(): Promise<SellableLamp[]> {
+  if (!db) return sampleProducts;
+  const rows = await db.product.findMany({
+    where: { active: true },
+    include: {
+      inventory: true,
+      images: { orderBy: { position: "asc" }, take: 1 },
+    },
+  });
+  return rows.map((row) => ({
+    ...row,
+    image: row.images[0]?.url ?? "/images/forma.webp",
+    stock: row.inventory?.quantity ?? 0,
+    config: row.config as Product["config"],
+  }));
+}
+
+export function priceLines(
+  lines: CartLine[],
+  products: SellableLamp[],
+  parts: LampPart[],
+) {
+  const bySlug = new Map(products.map((item) => [item.slug, item]));
+  const items = lines.map((line) => {
+    const product = bySlug.get(line.slug);
+    const quote = product && configurationQuote(product, line.config, parts);
+    return {
+      ...line,
+      name: product?.name ?? line.slug,
+      image: product?.image,
+      unit: quote?.price ?? 0,
+      configuration: quote?.label ?? Object.values(line.config).join(" / "),
+      partIds: quote?.valid ? quote.partIds : [],
+      available: !!quote && quote.stock >= line.quantity,
+    };
+  });
+  const busyParts = new Set(
+    demand(items)
+      .filter(
+        ([id, quantity]) =>
+          quantity > (parts.find((part) => part.id === id)?.stock ?? 0),
+      )
+      .map(([id]) => id),
+  );
+  const lampCounts = new Map<string, number>();
+  for (const line of items)
+    lampCounts.set(line.slug, (lampCounts.get(line.slug) ?? 0) + line.quantity);
+  return items.map((line) => ({
+    ...line,
+    available:
+      line.available &&
+      (lampCounts.get(line.slug) ?? 0) <= (bySlug.get(line.slug)?.stock ?? 0) &&
+      !line.partIds.some((id) => busyParts.has(id)),
+  }));
+}
+
+export async function cartSummary() {
+  const [{ lines }, available, parts] = await Promise.all([
+    readCart(),
+    liveProducts(),
+    readParts(),
+  ]);
+  const items = priceLines(lines, available, parts);
+  return {
+    items,
+    total: items.reduce((sum, line) => sum + line.unit * line.quantity, 0),
+  };
+}

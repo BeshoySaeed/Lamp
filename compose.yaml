@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: vesper
+      POSTGRES_USER: vesper
+      POSTGRES_PASSWORD: vesper
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - vesper_db:/var/lib/postgresql/data
+volumes:
+  vesper_db:

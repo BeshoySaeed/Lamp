@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+enum OrderStatus {
+  TEST_CONFIRMED
+  SHIPPED
+  CANCELLED
+}
+model User {
+  id           String @id @default(cuid())
+  email        String @unique
+  name         String
+  passwordHash String
+  role         Role @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  orders       Order[]
+  lists        Wishlist[]
+  reviews      Review[]
+}
+model Category {
+  slug        String @id
+  name        String
+  description String
+  products    Product[]
+}
+model Collection {
+  slug        String @id
+  name        String
+  description String
+  image       String
+  products    Product[]
+}
+model Product {
+  slug           String @id
+  name           String
+  summary        String
+  price          Int
+  material       String
+  dimensions     String
+  config         Json
+  customizable   Boolean @default(true)
+  glow           Json
+  active         Boolean @default(true)
+  categorySlug   String
+  collectionSlug String
+  category       Category @relation(fields: [categorySlug], references: [slug])
+  collection     Collection @relation(fields: [collectionSlug], references: [slug])
+  variants       ProductVariant[]
+  images         ProductImage[]
+  inventory      Inventory?
+  reviews        Review[]
+  wishlists      Wishlist[]
+  @@index([active, categorySlug, price])
+  @@index([active, collectionSlug])
+}
+model ProductVariant {
+  id          String @id @default(cuid())
+  productSlug String
+  product     Product @relation(fields: [productSlug], references: [slug])
+  name        String
+  config      Json
+  @@unique([productSlug, name])
+}
+model ProductImage {
+  id          String @id @default(cuid())
+  productSlug String
+  product     Product @relation(fields: [productSlug], references: [slug])
+  url         String
+  alt         String
+  position    Int @default(0)
+  @@unique([productSlug, position])
+}
+model Inventory {
+  productSlug String @id
+  product     Product @relation(fields: [productSlug], references: [slug])
+  quantity    Int
+}
+model Cart {
+  id        String @id @default(cuid())
+  items     Json
+  updatedAt DateTime @updatedAt
+}
+model Wishlist {
+  userId      String
+  productSlug String
+  user        User @relation(fields: [userId], references: [id])
+  product     Product @relation(fields: [productSlug], references: [slug])
+  @@id([userId, productSlug])
+}
+model Order {
+  id          String @id
+  userId      String?
+  user        User? @relation(fields: [userId], references: [id])
+  email       String
+  shipping    Json
+  items       Json
+  total       Int
+  status      OrderStatus @default(TEST_CONFIRMED)
+  createdAt   DateTime @default(now())
+  @@index([userId, createdAt])
+}
+model Review {
+  id          String @id @default(cuid())
+  userId      String
+  productSlug String
+  user        User @relation(fields: [userId], references: [id])
+  product     Product @relation(fields: [productSlug], references: [slug])
+  rating      Int
+  body        String
+  published   Boolean @default(false)
+  @@unique([userId, productSlug])
+  @@index([productSlug, published])
+}
+model Discount {
+  code      String @id
+  percent   Int
+  active    Boolean @default(true)
+  expiresAt DateTime?
+}
+model BlogPost {
+  slug        String @id
+  title       String
+  description String
+  image       String
+  body        Json
+  published   Boolean @default(false)
+  publishedAt DateTime @default(now())
+}
+model NewsletterSubscription {
+  email     String @id
+  createdAt DateTime @default(now())
+}
+model Inquiry {
+  id        String @id @default(cuid())
+  email     String
+  message   String
+  createdAt DateTime @default(now())
+}
+model RateBucket {
+  key     String @id
+  count   Int
+  expires DateTime
+  @@index([expires])
+}
+
+enum LampPartKind {
+  SHADE
+  STEM
+  FINISH
+}
+
+model LampPart {
+  id       String @id
+  kind     LampPartKind
+  name     String
+  extra    Int
+  stock    Int
+  active   Boolean @default(true)
+  profile  String
+  color    String?
+  @@index([kind, active, name])
+}
+
+model AdminBootstrap {
+  id          String @id
+  completedAt DateTime @default(now())
+}
