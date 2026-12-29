@@ -9,13 +9,26 @@
   padding: 0;
   border: 0;
   display: none;
-  overflow: hidden;
+  opacity: 0;
+  transition:
+    opacity 240ms ease-out,
+    display 240ms allow-discrete,
+    overlay 240ms allow-discrete;
+  clip-path: inset(0 0 -6px);
   pointer-events: none;
   background: transparent;
 }
 
 .vesper-activity-bar[data-active="true"] {
   display: block;
+  opacity: 1;
+  transition-duration: 160ms;
+}
+
+@starting-style {
+  .vesper-activity-bar[data-active="true"] {
+    opacity: 0;
+  }
 }
 
 .vesper-activity-bar::backdrop {
@@ -28,8 +41,16 @@
   width: 32%;
   height: 100%;
   border-radius: 0 2px 2px 0;
-  background: #e3ae6e;
-  animation: vesper-activity-sweep 850ms ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #c7894b 35%,
+    #e3ae6e 70%,
+    #f0c58c 94%,
+    transparent
+  );
+  filter: drop-shadow(0 1px 2px rgb(229 156 76 / 28%));
+  animation: vesper-activity-sweep 1.25s linear infinite;
 }
 
 .vesper-activity-inline {
@@ -40,16 +61,21 @@
 
 @keyframes vesper-activity-sweep {
   from {
-    transform: translateX(-30%);
+    transform: translateX(-108%);
   }
   to {
-    transform: translateX(315%);
+    transform: translateX(322%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .vesper-activity-bar {
+    transition: none;
+  }
+
   .vesper-activity-bar > span {
     width: 100%;
+    background: #e3ae6e;
     animation: none;
   }
 }

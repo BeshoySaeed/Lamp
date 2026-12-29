@@ -21,17 +21,40 @@ test("loading bar shows during navigation and hides when the route arrives", asy
   try {
     await page.goto("/");
     await expect(page.locator(loader)).toBeHidden();
+    await page.locator(loader).evaluate((bar) => {
+      bar.addEventListener("transitionrun", (event) => {
+        if (
+          (event as TransitionEvent).propertyName === "opacity" &&
+          bar.hasAttribute("data-active")
+        ) {
+          bar.setAttribute("data-fade-in", "yes");
+        }
+      });
+    });
     await page
       .getByRole("link", { name: "Customer account" })
       .click({ noWaitAfter: true });
     await expect(page.locator(loader)).toBeVisible();
+    await expect(page.locator(loader)).toHaveAttribute("data-fade-in", "yes");
     if (process.env.LOADER_QA_SCREENSHOT) {
       await page.screenshot({
         path: "../../work/vesper-loader-preview.png",
         animations: "disabled",
       });
     }
+    await page.locator(loader).evaluate((bar) => {
+      bar.addEventListener("transitionrun", (event) => {
+        if ((event as TransitionEvent).propertyName === "opacity") {
+          const { display } = getComputedStyle(bar);
+          bar.setAttribute("data-fade-display", display);
+        }
+      });
+    });
     held.resolve();
+    await expect(page.locator(loader)).toHaveAttribute(
+      "data-fade-display",
+      "block",
+    );
     await expect(
       page.getByRole("heading", { name: "Your account" }),
     ).toBeVisible();
@@ -68,11 +91,12 @@ test("loading bar stays above the bag dialog while overlapping API requests fini
       await page.locator(loader).evaluate((el) => el.matches(":popover-open")),
     ).toBe(true);
     expect((await page.locator(loader).boundingBox())?.height).toBe(3);
+    const sweep = page.locator(".vesper-activity-bar > span");
+    await expect(sweep).toHaveCSS("animation-timing-function", "linear");
+    await expect(sweep).toHaveCSS("filter", /drop-shadow/);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator(".vesper-activity-bar > span").first()).toHaveCSS(
-      "animation-name",
-      "none",
-    );
+    await expect(sweep).toHaveCSS("animation-name", "none");
+    await expect(page.locator(loader)).toHaveCSS("transition-property", "none");
 
     await page.evaluate(() => {
       void fetch("/api/cart", { method: "POST" }).catch(() => undefined);
@@ -105,7 +129,9 @@ test("loading bar tracks a form submission handled by a server action", async ({
   );
   try {
     await page.goto("/contact");
-    await page.getByLabel("Email address").fill("loader@example.test");
+    await page
+      .getByLabel("Email address")
+      .fill("loader-" + Date.now() + "@example.test");
     await page
       .getByLabel("Your message")
       .fill("Testing the site activity indicator.");
