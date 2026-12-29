@@ -2,6 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Info, Plus } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
+import { PermanentDelete } from "@/components/admin/permanent-delete";
+import { deletionBlockers } from "@/lib/catalog-deletion";
+import { PhotoGallery } from "@/components/admin/photo-gallery";
+import { listPhotos } from "@/lib/gallery";
 import { readParts } from "@/lib/parts-store";
 import {
   partKinds,
@@ -23,6 +27,7 @@ export const metadata = adminMeta("Lamp parts");
 const labels = { shade: "Shades", stem: "Structures", finish: "Finishes" };
 const messages: Record<string, string> = {
   saved: "Part updated.",
+  deleted: "Part permanently deleted.",
   invalid: "Check the price, stock, and preview settings.",
   duplicate: "A part already uses that ID. Choose a different ID.",
   "in-use":
@@ -40,16 +45,23 @@ export default async function PartsAdmin({
     kind?: string;
     edit?: string;
     new?: string;
+    photo?: string;
   }>;
 }) {
   const [db, query] = await Promise.all([requireAdmin(), searchParams]);
   const parts = await readParts(db);
   const part = query.edit ? parts.find((p) => p.id === query.edit) : undefined;
   if (query.edit && !part) notFound();
+  const target =
+    part && !part.active ? { kind: "part" as const, id: part.id } : null;
+  const blockers = target ? await deletionBlockers(db, target) : null;
   const kind = part?.kind ?? (isPartKind(query.new) ? query.new : undefined);
   const filter = isPartKind(query.kind) ? query.kind : undefined;
   const status = query.status && messages[query.status];
   const count = parts.filter((p) => !filter || p.kind === filter);
+  const photos = part
+    ? await listPhotos(db, { kind: "part", ownerId: part.id })
+    : [];
   if (kind)
     return (
       <>
@@ -59,8 +71,18 @@ export default async function PartsAdmin({
         <AdminTitle
           title={part ? "Edit " + part.name : "Add lamp part"}
           description="Set the option that appears in the Lamp Studio and how many units are available."
+          action={
+            part ? (
+              <a className="ops-button" href="#photos">
+                Part photos
+              </a>
+            ) : undefined
+          }
         />
-        <Feedback message={status} error={query.status !== "saved"} />
+        <Feedback
+          message={status}
+          error={query.status !== "saved" && query.status !== "deleted"}
+        />
         <Panel title={part ? partNames[kind] + " details" : "Part details"}>
           {!part && (
             <nav className="ops-tabs" aria-label="Choose part type">
@@ -159,8 +181,16 @@ export default async function PartsAdmin({
                 Cancel
               </Link>
             </div>
+            {!part && <p className="ops-help">Save the part to add photos.</p>}
           </form>
         </Panel>
+        {part && (
+          <PhotoGallery
+            owner={{ kind: "part", ownerId: part.id }}
+            photos={photos}
+            status={query.photo}
+          />
+        )}
         {part && (
           <div className="ops-edit-extra">
             <Panel title={part.active ? "Archive part" : "Restore part"}>
@@ -184,6 +214,17 @@ export default async function PartsAdmin({
             </Panel>
           </div>
         )}
+        {part && target && blockers && (
+          <div className="ops-edit-extra">
+            <Panel title="Permanent deletion">
+              <PermanentDelete
+                target={target}
+                name={part.name}
+                blockers={blockers}
+              />
+            </Panel>
+          </div>
+        )}
       </>
     );
   return (
@@ -200,7 +241,10 @@ export default async function PartsAdmin({
           </Link>
         }
       />
-      <Feedback message={status} error={query.status !== "saved"} />
+      <Feedback
+        message={status}
+        error={query.status !== "saved" && query.status !== "deleted"}
+      />
       <p className="ops-hint">
         <Info size={18} aria-hidden="true" /> Stock is shared across every lamp
         that uses the same part.

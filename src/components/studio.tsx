@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import {
   useEffect,
   useState,
@@ -56,10 +57,12 @@ function ConfigOptions({
   config,
   onChange,
   catalog,
+  partPhotos,
 }: {
   config: Configuration;
   onChange: (v: Configuration) => void;
   catalog: LampPart[];
+  partPhotos: Record<string, string>;
 }) {
   return (
     <div className="config-options">
@@ -78,7 +81,17 @@ function ConfigOptions({
                   disabled={option.stock === 0}
                   onClick={() => onChange({ ...config, [key]: option.id })}
                 >
-                  {option.color && <i style={{ background: option.color }} />}
+                  {partPhotos[option.id] ? (
+                    <Image
+                      className="choice-photo"
+                      src={partPhotos[option.id]}
+                      width={32}
+                      height={32}
+                      alt=""
+                    />
+                  ) : (
+                    option.color && <i style={{ background: option.color }} />
+                  )}
                   {option.name}
                   {option.stock === 0 ? " (sold out)" : ""}
                 </button>
@@ -92,11 +105,13 @@ function ConfigOptions({
 export function Studio({
   products,
   catalog,
+  partPhotos,
   initial,
   room = false,
 }: {
   products: Product[];
   catalog: LampPart[];
+  partPhotos: Record<string, string>;
   initial?: string;
   room?: boolean;
 }) {
@@ -415,6 +430,7 @@ export function Studio({
               config={config}
               onChange={setConfig}
               catalog={catalog}
+              partPhotos={partPhotos}
             />
           )}
           <div className="studio-total">

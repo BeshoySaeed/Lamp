@@ -16,33 +16,34 @@
     "setup:local": "node scripts/start-local-setup.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "latest",
+    "@fontsource-variable/playfair-display": "latest",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@tailwindcss/postcss": "latest",
+    "dotenv": "latest",
+    "lucide-react": "latest",
+    "motion": "latest",
     "next": "latest",
+    "next-auth": "beta",
+    "pg": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "sharp": "^0.35.6",
     "tailwindcss": "latest",
-    "@tailwindcss/postcss": "latest",
-    "motion": "latest",
-    "lucide-react": "latest",
-    "next-auth": "beta",
-    "zod": "latest",
-    "@prisma/client": "7.10.1",
-    "@prisma/adapter-pg": "7.10.1",
-    "pg": "latest",
-    "dotenv": "latest",
-    "@fontsource-variable/manrope": "latest",
-    "@fontsource-variable/playfair-display": "latest"
+    "zod": "latest"
   },
   "devDependencies": {
-    "prisma": "7.10.1",
-    "typescript": "latest",
+    "@axe-core/playwright": "latest",
+    "@playwright/test": "latest",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "eslint": "^9",
     "eslint-config-next": "latest",
+    "prisma": "7.10.1",
     "tsx": "latest",
-    "@playwright/test": "latest",
-    "@axe-core/playwright": "latest"
+    "typescript": "latest"
   },
   "engines": {
     "node": ">=24.0.0"

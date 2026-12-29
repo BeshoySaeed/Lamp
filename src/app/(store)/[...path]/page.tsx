@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { Catalog, type Query } from "@/components/catalog";
 import { PageIntro, Breadcrumbs, StructuredData } from "@/components/site";
-import { getParts } from "@/lib/parts-store";
+import { getPartPhotos, getParts } from "@/lib/parts-store";
 import { Studio } from "@/components/studio";
 import LoadingSkeleton from "@/components/loading-skeleton";
 import {
@@ -89,8 +89,14 @@ export async function generateMetadata({ params, searchParams }: Props) {
     : {};
 }
 async function StudioContent(props: { initial?: string; room: boolean }) {
-  const [catalog, parts] = await Promise.all([products(), getParts()]);
-  return <Studio products={catalog} catalog={parts} {...props} />;
+  const [catalog, parts, photos] = await Promise.all([
+    products(),
+    getParts(),
+    getPartPhotos(),
+  ]);
+  return (
+    <Studio products={catalog} catalog={parts} partPhotos={photos} {...props} />
+  );
 }
 function Feature({
   image,

@@ -85,3 +85,17 @@ The built-in ImageGen tool produced three originals. Local WebP outputs are in `
 ## Admin dashboard layout
 
 The desktop sidebar and mobile menu link to Overview, Products, Lamp parts, Categories & collections, Orders, and Inbox. The dashboard uses the existing PostgreSQL data and role checks. Product and part editors display USD while the server continues storing cents. The dashboard routes are private and excluded from indexing.
+
+## Product and part photos
+
+In **Admin → Products** or **Admin → Lamp parts**, open an item and go to **Photos**. Save a new lamp or part before uploading. Select one or more JPEG, PNG, WebP, or AVIF photos, up to 12 MB each. Edit the photo descriptions and choose a primary photo. The primary lamp photo opens the storefront gallery. The primary part photo appears beside that option in the Lamp Studio.
+
+Uploads are re-encoded as WebP, preserve transparency, and fit within 1800 × 1800 pixels. PostgreSQL stores the optimized photo bytes alongside the catalog and relationships, so a database backup includes the galleries. The dashboard sends one photo per request. Configure any reverse proxy to allow a multipart request slightly larger than 12 MB. Published photo URLs are served to the storefront.
+
+Photo records belong to stable lamp and part IDs and have independent ordering. Pricing, shared stock, and the assembled preview geometry each use their own configuration data. Custom preview profiles or compatibility rules can evolve without republishing the photo galleries.
+
+### Permanent removal
+
+Open an archived product or part and scroll to **Permanent deletion**. The dashboard lists any references that keep the record in place. Confirm the deletion only after clearing the references that can be removed. Products are protected by saved variants, shopping bags, orders, wishlists, and reviews. Parts are protected by lamp defaults, saved configurations, shopping bags, and order snapshots. Archived lamps and cancelled orders still count.
+
+A successful deletion removes the catalog entry, its gallery, and any unused media associated with it. Order and customer records remain available. This feature requires no database migration.

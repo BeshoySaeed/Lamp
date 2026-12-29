@@ -19,6 +19,7 @@ import {
 import { hashPassword } from "@/lib/password";
 import { readCart, priceLines, liveProducts } from "@/lib/commerce";
 import { readParts } from "@/lib/parts-store";
+import { lockCartReferences } from "@/lib/catalog-locks";
 import { demand } from "@/lib/part-stock";
 import { paymentProvider } from "@/lib/payment";
 import { rateLimit } from "@/lib/limit";
@@ -65,12 +66,18 @@ export async function login(form: FormData) {
     await signIn("credentials", {
       email: form.get("email"),
       password: form.get("password"),
-      redirectTo: "/account",
+      redirect: false,
     });
   } catch (error) {
     if (error instanceof AuthError) redirect("/account?status=invalid");
     throw error;
   }
+  const { email } = accountSchema.parse(Object.fromEntries(form));
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { role: true },
+  });
+  redirect(user?.role === "ADMIN" ? "/account" : "/");
 }
 export async function register(form: FormData) {
   if (!db || !process.env.AUTH_SECRET) redirect("/account?status=setup");
@@ -100,13 +107,20 @@ export async function toggleWishlist(form: FormData) {
   const user = await currentUser();
   if (!db || !user) redirect("/account");
   const id = { userId: user.id, productSlug: slug };
-  const result = await db.wishlist.deleteMany({ where: id });
-  if (!result.count)
-    await db.wishlist.upsert({
-      where: { userId_productSlug: id },
-      create: id,
-      update: {},
-    });
+  await db.$transaction(async (tx) => {
+    const [product] = await tx.$queryRaw<
+      { active: boolean }[]
+    >`SELECT active FROM "Product" WHERE slug = ${slug} FOR SHARE`;
+    if (!product) return;
+    const result = await tx.wishlist.deleteMany({ where: id });
+    if (!result.count && product.active) {
+      await tx.wishlist.upsert({
+        where: { userId_productSlug: id },
+        create: id,
+        update: {},
+      });
+    }
+  });
   revalidatePath("/wishlist");
   revalidatePath("/shop/" + slug);
 }
@@ -140,6 +154,7 @@ export async function checkout(form: FormData) {
         const stored = await tx.cart.findUnique({ where: { id } });
         const current = cartSchema.parse(stored?.items ?? []);
         if (!current.length) throw Error("empty");
+        await lockCartReferences(tx, current, "checkout");
         const skus = [...new Set(current.map((x) => x.slug))].sort();
         const rows = await tx.product.findMany({
           where: { active: true, slug: { in: skus } },
@@ -152,7 +167,7 @@ export async function checkout(form: FormData) {
           current,
           rows.map((p) => ({
             ...p,
-            image: p.images[0]?.url ?? "/images/forma.webp",
+            image: p.images[0]?.url ?? "/images/detail.webp",
             stock: p.inventory?.quantity ?? 0,
             config: configSchema.parse(p.config),
           })),

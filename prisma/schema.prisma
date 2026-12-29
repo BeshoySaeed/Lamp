@@ -76,6 +76,8 @@ model ProductImage {
   url         String
   alt         String
   position    Int @default(0)
+  mediaId     String? @unique
+  media       MediaAsset? @relation(fields: [mediaId], references: [id])
   @@unique([productSlug, position])
 }
 model Inventory {
@@ -166,10 +168,33 @@ model LampPart {
   active   Boolean @default(true)
   profile  String
   color    String?
+  images   LampPartImage[]
   @@index([kind, active, name])
 }
 
 model AdminBootstrap {
   id          String @id
   completedAt DateTime @default(now())
+}
+
+
+model MediaAsset {
+  id           String @id @default(uuid())
+  data         Bytes
+  width        Int
+  height       Int
+  createdAt    DateTime @default(now())
+  productImage ProductImage?
+  partImage    LampPartImage?
+}
+
+model LampPartImage {
+  id        String @id @default(cuid())
+  partId    String
+  part      LampPart @relation(fields: [partId], references: [id])
+  mediaId   String @unique
+  media     MediaAsset @relation(fields: [mediaId], references: [id])
+  alt       String
+  position  Int @default(0)
+  @@unique([partId, position])
 }

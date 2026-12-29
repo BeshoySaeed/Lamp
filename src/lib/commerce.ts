@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { db } from "./db";
+import type { Prisma } from "../generated/prisma/client";
+import { lockCartReferences } from "./catalog-locks";
 import { localStore } from "./local";
 import { sampleProducts, type Product } from "./catalog";
 import { cartSchema, type CartLine } from "./schema";
-import { configurationQuote, demand, type LampPart } from "./part-stock";
+import {
+  configurationQuote,
+  demand,
+  sampleParts,
+  type LampPart,
+} from "./part-stock";
 import { readParts } from "./parts-store";
 
 const keyOf = (line: CartLine) =>
@@ -57,17 +64,6 @@ export async function updateCart(
   const jar = await cookies();
   const state = await readCart();
   const id = state.id ?? randomUUID();
-  const [available, parts] = await Promise.all([liveProducts(), readParts()]);
-  const next = (lines: CartLine[]) => {
-    const result = merge(lines, line, operation);
-    if (operation !== "remove") {
-      const priced = priceLines(result, available, parts);
-      if (!priced.find((item) => keyOf(item) === keyOf(line))?.available) {
-        throw Error("This configuration or quantity is unavailable.");
-      }
-    }
-    return result;
-  };
   if (db) {
     await db.$transaction(async (tx) => {
       await tx.cart.upsert({
@@ -77,10 +73,16 @@ export async function updateCart(
       });
       await tx.$queryRaw`SELECT id FROM "Cart" WHERE id = ${id} FOR UPDATE`;
       const cart = await tx.cart.findUniqueOrThrow({ where: { id } });
-      await tx.cart.update({
-        where: { id },
-        data: { items: next(cartSchema.parse(cart.items)) },
-      });
+      const items = merge(cartSchema.parse(cart.items), line, operation);
+      if (operation !== "remove") {
+        await lockCartReferences(tx, [line], "cart");
+        const [products, parts] = await Promise.all([
+          liveProducts(tx),
+          readParts(tx),
+        ]);
+        ensureAvailable(items, line, products, parts);
+      }
+      await tx.cart.update({ where: { id }, data: { items } });
     });
   } else {
     const local = localStore();
@@ -93,11 +95,14 @@ export async function updateCart(
         ),
       ),
     );
+    const items = merge(current, line, operation);
+    if (operation !== "remove")
+      ensureAvailable(items, line, sampleProducts, sampleParts);
     local
       .prepare(
         "INSERT INTO records VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       )
-      .run("cart:" + id, JSON.stringify(next(current)));
+      .run("cart:" + id, JSON.stringify(items));
   }
   jar.set(cartCookie, id, {
     httpOnly: true,
@@ -108,9 +113,25 @@ export async function updateCart(
   });
 }
 
-export async function liveProducts(): Promise<SellableLamp[]> {
-  if (!db) return sampleProducts;
-  const rows = await db.product.findMany({
+function ensureAvailable(
+  items: CartLine[],
+  changed: CartLine,
+  products: SellableLamp[],
+  parts: LampPart[],
+) {
+  if (
+    !priceLines(items, products, parts).find(
+      (line) => keyOf(line) === keyOf(changed),
+    )?.available
+  ) {
+    throw Error("This configuration or quantity is unavailable.");
+  }
+}
+export async function liveProducts(
+  connection: Pick<Prisma.TransactionClient, "product"> | null = db,
+): Promise<SellableLamp[]> {
+  if (!connection) return sampleProducts;
+  const rows = await connection.product.findMany({
     where: { active: true },
     include: {
       inventory: true,
@@ -119,7 +140,7 @@ export async function liveProducts(): Promise<SellableLamp[]> {
   });
   return rows.map((row) => ({
     ...row,
-    image: row.images[0]?.url ?? "/images/forma.webp",
+    image: row.images[0]?.url ?? "/images/detail.webp",
     stock: row.inventory?.quantity ?? 0,
     config: row.config as Product["config"],
   }));

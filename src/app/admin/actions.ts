@@ -38,12 +38,11 @@ export async function saveProduct(form: FormData) {
       stock,
       material: text(150),
       dimensions: text(100),
-      image: imagePath,
     })
     .safeParse(Object.fromEntries(form));
   const selected = configSchema.safeParse(Object.fromEntries(form));
   if (!data.success || !selected.success) redirect(editor + "&status=invalid");
-  const { slug, stock: quantity, image, ...fields } = data.data;
+  const { slug, stock: quantity, ...fields } = data.data;
   const config = selected.data;
   const customizable = form.get("customizable") === "on";
   const saved = await tx
@@ -71,13 +70,12 @@ export async function saveProduct(form: FormData) {
         customizable,
         glow: sampleProducts[0].glow,
         inventory: { create: { quantity } },
-        images: { create: { url: image, alt: fields.name + " lamp" } },
       };
       if (isNew) await connection.product.create({ data: create });
       else
-        await connection.product.upsert({
+        await connection.product.update({
           where: { slug },
-          update: {
+          data: {
             ...fields,
             config,
             customizable,
@@ -85,17 +83,7 @@ export async function saveProduct(form: FormData) {
             inventory: {
               upsert: { create: { quantity }, update: { quantity } },
             },
-            images: {
-              upsert: {
-                where: {
-                  productSlug_position: { productSlug: slug, position: 0 },
-                },
-                create: { url: image, alt: fields.name + " lamp" },
-                update: { url: image, alt: fields.name + " lamp" },
-              },
-            },
           },
-          create,
         });
       return "saved";
     })
@@ -107,13 +95,24 @@ export async function saveProduct(form: FormData) {
         error.code === "P2002"
       )
         return "duplicate";
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "P2025"
+      )
+        return "missing";
       throw error;
     });
+  if (saved === "missing") redirect("/admin/products?status=missing");
   if (saved !== "saved") redirect(editor + "&status=" + saved);
   updateTag("catalog");
   revalidatePath("/admin/products");
   redirect(
-    "/admin/products?edit=" + encodeURIComponent(slug) + "&status=saved",
+    "/admin/products?edit=" +
+      encodeURIComponent(slug) +
+      "&status=saved" +
+      (isNew ? "#photos" : ""),
   );
 }
 export async function archiveProduct(form: FormData) {

@@ -769,3 +769,98 @@
     padding-inline: 6px;
   }
 }
+
+.ops-photo-upload {
+  border-bottom: 1px solid var(--ops-line);
+}
+.ops-shell .ops-photo-upload input[type="file"] {
+  min-height: 44px;
+  padding: 5px;
+}
+.ops-photo-upload input::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  border: 0;
+  border-radius: 4px;
+  padding-inline: 10px;
+  font: inherit;
+  font-weight: 750;
+  background: #f0e9dd;
+  color: var(--ops-accent);
+}
+.ops-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 13px;
+  list-style: none;
+  margin: 0;
+  padding: 18px;
+}
+.ops-photo-card {
+  min-width: 0;
+  border: 1px solid var(--ops-line);
+  border-radius: 8px;
+}
+.ops-photo-image {
+  position: relative;
+  aspect-ratio: 4/3;
+  border-radius: 8px 8px 0 0;
+  background: #f1ede4;
+  overflow: hidden;
+}
+.ops-photo-image img {
+  object-fit: contain;
+}
+.ops-photo-image .ops-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+.ops-photo-card .ops-form {
+  padding: 12px;
+}
+.ops-photo-errors {
+  color: #812c25;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.ops-delete-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 505px);
+  max-height: 90svh;
+  overflow-y: auto;
+  border: 1px solid var(--ops-line);
+  border-radius: 12px;
+  background: var(--ops-surface);
+  color: var(--ops-ink);
+  box-shadow: 0 14px 44px #21160f38;
+}
+.ops-delete-dialog::backdrop {
+  background: rgb(22 18 14 / 60%);
+}
+.ops-delete-dialog h2 {
+  font-size: 1.25rem;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.ops-delete-blocked {
+  color: #812c25;
+  background: #faece9;
+  border: 1px solid #e1bdb7;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.ops-delete-blocked p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+}
+.ops-delete-reasons {
+  list-style: disc;
+  padding-inline-start: 19px;
+  margin: 5px 0 0;
+}

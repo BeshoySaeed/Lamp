@@ -68,7 +68,9 @@ export async function savePart(form: FormData) {
     revalidatePath("/admin");
   }
   redirect(
-    (outcome === "saved" ? "/admin/parts?kind=" + kind : editor) +
+    (outcome === "saved"
+      ? "/admin/parts?edit=" + encodeURIComponent(id)
+      : editor) +
       "&status=" +
       outcome,
   );

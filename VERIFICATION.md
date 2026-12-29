@@ -30,3 +30,11 @@ The Lighthouse table above records the initial storefront baseline.
 ## Dashboard navigation follow-up
 
 The rebuilt dashboard passed the production build, ESLint, nine unit tests, and nine Chromium browser tests against a separate native PostgreSQL database. These checks covered the responsive sidebar and mobile menu, keyboard focus and Escape to close, the skip link, active navigation, part filters, and the existing catalog, inventory, account and order flows. The mobile Lamp parts page returned no violations for the selected axe WCAG 2.0 A/AA and WCAG 2.1 AA tags.
+
+## Photo upload follow-up
+
+The gallery migration applied to the local storefront and to an isolated PostgreSQL test database. The production build, lint, TypeScript, 12 unit tests, and 11 Chromium browser tests passed. The tests covered admin-only uploads, blocking cross-origin submissions and malformed images, multi-photo uploads, choosing a primary photo, editing descriptions, removal, and image rendering in storefront galleries and Lamp Studio options.
+
+## Permanent catalog deletion
+
+The production build, strict TypeScript, ESLint, 12 unit tests and a native PostgreSQL integration test passed. Browser tests passed for archived-product and part deletion, cancellation of the confirmation dialog, cleanup of the uploaded gallery, and protection while the item is referenced by an archived lamp or a shopping bag. The database integration test also verified protection for saved configurations and cancelled orders using legacy configuration fields and current part IDs. The existing 11 browser journeys passed. All potentially destructive verification used a disposable database.

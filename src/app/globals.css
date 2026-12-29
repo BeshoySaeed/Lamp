@@ -1415,3 +1415,16 @@ input[type="checkbox"] {
 .model[data-shade="dome"] .model-base {
   border-radius: 30% 30% 18% 18%;
 }
+
+.choice-list .choice:has(.choice-photo) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.choice-photo {
+  flex: none;
+  object-fit: cover;
+  border-radius: 3px;
+  width: 32px;
+  height: 32px;
+}

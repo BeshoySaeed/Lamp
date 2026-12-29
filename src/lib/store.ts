@@ -38,7 +38,7 @@ const fetchProducts = unstable_cache(
         x.config as Product["config"],
         parts,
       ).stock,
-      image: x.images[0]?.url ?? "/images/forma.webp",
+      image: x.images[0]?.url ?? "/images/detail.webp",
       config: x.config as Product["config"],
       glow: x.glow as Product["glow"],
     }));

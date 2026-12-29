@@ -109,6 +109,8 @@ test("database customer can register, save a lamp, and is denied admin access", 
     .fill("customer-" + Date.now() + "@example.test");
   await section.getByLabel("Password").fill("a-long-customer-password");
   await section.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Customer account" }).click();
   await expect(
     page.getByRole("heading", { name: "Welcome, Vesper QA" }),
   ).toBeVisible();
@@ -146,11 +148,9 @@ test("administrator can publish a lamp, update inventory and archive it", async 
   const slug = "qa-lamp-" + suffix;
   const label = "QA Lamp " + suffix;
   await page.getByRole("link", { name: "Add product", exact: true }).click();
-  const add = page
-    .locator("form")
-    .filter({
-      has: page.getByRole("button", { name: "Save and publish lamp" }),
-    });
+  const add = page.locator("form").filter({
+    has: page.getByRole("button", { name: "Save and publish lamp" }),
+  });
   await add.getByLabel("Slug").fill(slug);
   await add.getByLabel("Name", { exact: true }).fill(label);
   await add

@@ -3,6 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Search } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
+import { PermanentDelete } from "@/components/admin/permanent-delete";
+import { deletionBlockers } from "@/lib/catalog-deletion";
+import { PhotoGallery } from "@/components/admin/photo-gallery";
+import { listPhotos } from "@/lib/gallery";
 import { readParts } from "@/lib/parts-store";
 import { partKinds, partNames } from "@/lib/part-stock";
 import { money, sampleProducts } from "@/lib/catalog";
@@ -21,8 +25,10 @@ const messages: Record<string, string> = {
   saved: "Product saved.",
   inventory: "Inventory updated.",
   archived: "Product archived.",
+  deleted: "Product permanently deleted.",
   "invalid-parts": "Select an active shade, structure, and finish.",
   invalid: "Check the product details and try again.",
+  missing: "This product is no longer in the catalog.",
   duplicate: "A product already uses that slug. Choose another slug.",
 };
 const include = {
@@ -40,6 +46,7 @@ export default async function ProductsPage({
     status?: string;
     q?: string;
     state?: string;
+    photo?: string;
   }>;
 }) {
   const [db, query] = await Promise.all([requireAdmin(), searchParams]);
@@ -47,18 +54,22 @@ export default async function ProductsPage({
   const create = query.view === "new" && !edit;
   const message = query.status && messages[query.status];
   const isError = query.status
-    ? !["saved", "inventory", "archived"].includes(query.status)
+    ? !["saved", "inventory", "archived", "deleted"].includes(query.status)
     : false;
   if (query.edit && !edit) notFound();
 
   if (edit || create) {
-    const [p, categories, collections, parts] = await Promise.all([
+    const [p, categories, collections, parts, photos] = await Promise.all([
       edit ? db.product.findUnique({ where: { slug: edit }, include }) : null,
       db.category.findMany({ orderBy: { name: "asc" } }),
       db.collection.findMany({ orderBy: { name: "asc" } }),
       readParts(db),
+      edit ? listPhotos(db, { kind: "lamp", ownerId: edit }) : [],
     ]);
     if (edit && !p) notFound();
+    const target =
+      p && !p.active ? { kind: "product" as const, id: p.slug } : null;
+    const blockers = target ? await deletionBlockers(db, target) : null;
     const selections = p
       ? configSchema.parse(p.config)
       : sampleProducts[0].config;
@@ -70,6 +81,13 @@ export default async function ProductsPage({
         <AdminTitle
           title={p ? "Edit " + p.name : "Add product"}
           description="Set the listing details, stock, and default lamp configuration."
+          action={
+            p ? (
+              <a className="ops-button" href="#photos">
+                Product photos
+              </a>
+            ) : undefined
+          }
         />
         <Feedback message={message} error={isError} />
         <Panel title="Product details">
@@ -179,14 +197,6 @@ export default async function ProductsPage({
                   required
                 />
               </label>
-              <label className="ops-span">
-                Image path
-                <input
-                  name="image"
-                  defaultValue={p?.images[0]?.url ?? "/images/forma.webp"}
-                  required
-                />
-              </label>
             </div>
             <fieldset className="ops-fieldset">
               <legend>Default configuration</legend>
@@ -232,8 +242,18 @@ export default async function ProductsPage({
                 Cancel
               </Link>
             </div>
+            {!p && (
+              <p className="ops-help">Save the lamp to add product photos.</p>
+            )}
           </form>
         </Panel>
+        {p && (
+          <PhotoGallery
+            owner={{ kind: "lamp", ownerId: p.slug }}
+            photos={photos}
+            status={query.photo}
+          />
+        )}
         {p && (
           <div className="ops-overview ops-edit-extra">
             <Panel title="Quick inventory update">
@@ -270,6 +290,17 @@ export default async function ProductsPage({
                 </form>
               </Panel>
             )}
+          </div>
+        )}
+        {p && target && blockers && (
+          <div className="ops-edit-extra">
+            <Panel title="Permanent deletion">
+              <PermanentDelete
+                target={target}
+                name={p.name}
+                blockers={blockers}
+              />
+            </Panel>
           </div>
         )}
       </>
