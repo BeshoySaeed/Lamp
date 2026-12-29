@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { db } from "@/lib/db";
 import { localStore } from "@/lib/local";
 import { money } from "@/lib/catalog";

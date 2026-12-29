@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Search } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";

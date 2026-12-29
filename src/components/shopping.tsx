@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import Image from "next/image";
 import {
   Search,
@@ -13,6 +13,7 @@ import {
   Minus,
   Trash2,
 } from "lucide-react";
+import { withActivity } from "@/lib/site-activity";
 import { money, type Configuration } from "@/lib/catalog";
 import type { CartLine } from "@/lib/schema";
 
@@ -30,23 +31,27 @@ const key = (line: CartLine) =>
     "/",
   );
 async function loadBag(): Promise<Summary> {
-  const res = await fetch("/api/cart", { cache: "no-store" });
-  if (!res.ok) throw Error("Your bag is temporarily unavailable.");
-  return res.json();
+  return withActivity(async () => {
+    const res = await fetch("/api/cart", { cache: "no-store" });
+    if (!res.ok) throw Error("Your bag is temporarily unavailable.");
+    return res.json();
+  });
 }
 async function editBag(
   line: CartLine,
   operation: "add" | "set" | "remove",
 ): Promise<Summary> {
-  const res = await fetch("/api/cart", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ line, operation }),
+  return withActivity(async () => {
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ line, operation }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error ?? "Your bag could not be updated.");
+    window.dispatchEvent(new CustomEvent("vesper:bag", { detail: data }));
+    return data;
   });
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error ?? "Your bag could not be updated.");
-  window.dispatchEvent(new CustomEvent("vesper:bag", { detail: data }));
-  return data;
 }
 export function Modal({
   title,

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ProductGrid } from "./lighting";
 import { PageIntro, Breadcrumbs, StructuredData } from "./site";
 import { crumbData } from "@/lib/seo";

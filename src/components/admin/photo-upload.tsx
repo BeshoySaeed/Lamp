@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { beginActivity } from "@/lib/site-activity";
 import { Upload } from "lucide-react";
 import {
   maximumPhotoBytes,
@@ -34,6 +35,7 @@ export function PhotoUpload({ owner }: { owner: PhotoOwner }) {
     setErrors([]);
     setNotice("");
     setBusy("Preparing photos…");
+    const finish = beginActivity();
     try {
       for (const [index, file] of files.entries()) {
         if (file.size > maximumPhotoBytes) {
@@ -67,6 +69,7 @@ export function PhotoUpload({ owner }: { owner: PhotoOwner }) {
       }
       setErrors(failed);
     } finally {
+      finish();
       setBusy("");
     }
   }

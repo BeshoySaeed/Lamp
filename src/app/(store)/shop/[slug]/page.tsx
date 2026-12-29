@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight, Heart } from "lucide-react";
 import { currentUser } from "@/auth";

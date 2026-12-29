@@ -1209,17 +1209,6 @@ input[type="checkbox"] {
   bottom: 35%;
   border-radius: 50%;
 }
-.skeleton {
-  background: #e2d8cb;
-}
-.skeleton-title {
-  width: 34%;
-  height: 65px;
-  margin-bottom: 24px;
-}
-.skeleton-card {
-  aspect-ratio: 1/0.85;
-}
 @media (max-width: 1050px) {
   .wrap {
     width: calc(100% - 66px);

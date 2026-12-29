@@ -1,6 +1,6 @@
 "use client";
 import { useState, type CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import Image from "next/image";
 import { ArrowUpRight, Power, Sun } from "lucide-react";
 import { money, categoryName, type Product } from "@/lib/catalog";

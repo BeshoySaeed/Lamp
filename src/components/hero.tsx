@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ArrowDown, ArrowUpRight, Power } from "lucide-react";
 
 export function AnimatedHero() {

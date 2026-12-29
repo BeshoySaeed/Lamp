@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ArrowUpRight } from "lucide-react";
 import { checkout } from "@/app/actions";
 import { cartSummary } from "@/lib/commerce";

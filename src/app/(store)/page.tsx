@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ArrowRight, ArrowUpRight, Layers3, Sun, Camera } from "lucide-react";
 import { AnimatedHero } from "@/components/hero";
 import { RoomVignette } from "@/components/room-vignette";

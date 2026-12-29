@@ -38,3 +38,9 @@ The gallery migration applied to the local storefront and to an isolated Postgre
 ## Permanent catalog deletion
 
 The production build, strict TypeScript, ESLint, 12 unit tests and a native PostgreSQL integration test passed. Browser tests passed for archived-product and part deletion, cancellation of the confirmation dialog, cleanup of the uploaded gallery, and protection while the item is referenced by an archived lamp or a shopping bag. The database integration test also verified protection for saved configurations and cancelled orders using legacy configuration fields and current part IDs. The existing 11 browser journeys passed. All potentially destructive verification used a disposable database.
+
+## Lamp loader follow-up
+
+The production build, TypeScript, ESLint and activity tests passed. Chromium tests covered a delayed Next.js navigation, a native GET filter form, a server-action POST, and overlapping API requests with a failed POST. The tests verified the loader stayed above an open shopping-bag dialog and respected reduced motion. The existing storefront and administrator browser journeys also passed.
+
+The simplified loader uses a 3 px amber bar with a steady reduced-motion mode. The production build, ESLint, unit tests, and all four loading browser tests passed.

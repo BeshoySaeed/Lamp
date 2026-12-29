@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ArrowRight, Box, Mail, Plus, Shapes, ShoppingBag } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { money } from "@/lib/catalog";

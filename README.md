@@ -99,3 +99,8 @@ Photo records belong to stable lamp and part IDs and have independent ordering. 
 Open an archived product or part and scroll to **Permanent deletion**. The dashboard lists any references that keep the record in place. Confirm the deletion only after clearing the references that can be removed. Products are protected by saved variants, shopping bags, orders, wishlists, and reviews. Parts are protected by lamp defaults, saved configurations, shopping bags, and order snapshots. Archived lamps and cancelled orders still count.
 
 A successful deletion removes the catalog entry, its gallery, and any unused media associated with it. Order and customer records remain available. This feature requires no database migration.
+
+## Lamp activity indicator
+
+Vesper uses a thin amber loading bar during foreground navigation and same-origin API activity. It clears when the last tracked operation finishes, including errors and aborts. Route prefetches and static assets are excluded. The bar leaves pointer input and keyboard focus with the page, and stays still when reduced motion is enabled.
+

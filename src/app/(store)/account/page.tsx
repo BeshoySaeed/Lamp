@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { login, logout, register } from "@/app/actions";
 import { currentUser } from "@/auth";
 import { db } from "@/lib/db";

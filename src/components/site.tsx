@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { NewsletterStatus } from "./newsletter-status";
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { ArrowUpRight } from "lucide-react";
 import { HeaderTools } from "./shopping";
 import { subscribe } from "@/app/actions";

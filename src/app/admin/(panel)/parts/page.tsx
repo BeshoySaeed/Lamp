@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/activity-link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Info, Plus } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";

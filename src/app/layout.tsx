@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./activity.css";
+import { SiteActivity } from "@/components/site-activity";
 import { origin } from "@/lib/seo";
 
 const manrope = localFont({
@@ -43,7 +45,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={manrope.variable + " " + playfair.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteActivity />
+      </body>
     </html>
   );
 }
