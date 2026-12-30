@@ -18,7 +18,11 @@ export default async function Admin() {
   const [products, parts, orders, messages, latest, stock] = await Promise.all([
     db.product.count({ where: { active: true } }),
     db.lampPart.count({ where: { active: true } }),
-    db.order.count({ where: { status: "TEST_CONFIRMED" } }),
+    db.order.count({
+      where: {
+        status: { in: ["TEST_CONFIRMED", "CONFIRMED", "AWAITING_PAYMENT"] },
+      },
+    }),
     db.inquiry.count(),
     db.order.findMany({ take: 5, orderBy: { createdAt: "desc" } }),
     db.lampPart.findMany({
@@ -41,7 +45,7 @@ export default async function Admin() {
       href: "/admin/parts",
     },
     {
-      label: "Open test orders",
+      label: "Open orders",
       value: orders,
       icon: ShoppingBag,
       href: "/admin/orders",
@@ -116,7 +120,7 @@ export default async function Admin() {
                           {orderStatuses[o.status].label}
                         </Badge>
                       </td>
-                      <td>{money(o.total)}</td>
+                      <td>{money(o.total, o.currency)}</td>
                     </tr>
                   ))}
                 </tbody>

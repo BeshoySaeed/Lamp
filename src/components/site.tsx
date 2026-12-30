@@ -3,6 +3,7 @@ import { NewsletterStatus } from "./newsletter-status";
 import Link from "@/components/activity-link";
 import { ArrowUpRight } from "lucide-react";
 import { HeaderTools } from "./shopping";
+import { HeaderNavigation } from "./header-navigation";
 import { subscribe } from "@/app/actions";
 
 export const brand = "VESPER";
@@ -25,12 +26,7 @@ export function Header() {
         <Link href="/" aria-label="Vesper home">
           <Mark />
         </Link>
-        <nav aria-label="Primary">
-          <Link href="/shop">Shop</Link>
-          <Link href="/collections">Collections</Link>
-          <Link href="/studio">Lamp Studio</Link>
-          <Link href="/inspiration">Inspiration</Link>
-        </nav>
+        <HeaderNavigation />
         <HeaderTools />
       </div>
     </header>
@@ -40,46 +36,55 @@ export function Footer() {
   return (
     <footer className="site-footer">
       <div className="wrap footer-grid">
-        <div>
+        <div className="footer-brand">
           <Link href="/" aria-label="Vesper home">
             <Mark />
           </Link>
           <p>Modular lighting for the way you live.</p>
         </div>
-        <div>
-          <strong>Explore</strong>
-          <Link href="/shop">Shop lighting</Link>
+        <nav aria-label="Shop and tools">
+          <strong>Shop &amp; tools</strong>
+          <Link href="/shop">Shop</Link>
           <Link href="/studio">Lamp Studio</Link>
-          <Link href="/room-preview">Room preview</Link>
-        </div>
-        <div>
-          <strong>Vesper</strong>
+          <Link href="/room-preview">Room Preview</Link>
+          <Link href="/collections">Collections</Link>
+        </nav>
+        <nav aria-label="Explore Vesper">
+          <strong>Explore Vesper</strong>
           <Link href="/about">About</Link>
-          <Link href="/journal">Journal</Link>
           <Link href="/inspiration">Inspiration</Link>
-        </div>
-        <div>
+          <Link href="/journal">Journal</Link>
+        </nav>
+        <nav aria-label="Support">
           <strong>Support</strong>
+          <Link href="/faq">FAQ</Link>
+          <Link href="/shipping-returns">Shipping &amp; Returns</Link>
           <Link href="/contact">Contact</Link>
           <Link href="/account">Account</Link>
           <Link href="/wishlist">Wishlist</Link>
-        </div>
+        </nav>
+        <nav aria-label="Policies and accessibility">
+          <strong>Policies &amp; accessibility</strong>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms of Use</Link>
+          <Link href="/accessibility">Accessibility</Link>
+        </nav>
       </div>
       <div className="wrap footer-bottom">
         <span>© {new Date().getFullYear()} Vesper Studio</span>
-        <span>USD $</span>
+        <span>EGP</span>
       </div>
     </footer>
   );
 }
-export function Newsletter() {
+export function Newsletter({ title, copy }: { title: string; copy: string }) {
   return (
     <section className="newsletter" id="newsletter">
       <div className="wrap newsletter-inner">
         <div>
           <p className="eyebrow">VESPER NOTES</p>
-          <h2>New light, occasionally.</h2>
-          <p>Collection releases and ideas for lighting your home.</p>
+          <h2>{title}</h2>
+          <p>{copy}</p>
         </div>
         <form action={subscribe}>
           <label htmlFor="newsletter-email">Email address</label>

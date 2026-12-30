@@ -9,7 +9,7 @@ import { sampleProducts } from "../src/lib/catalog";
 const testConnection = process.env.VESPER_DELETE_TEST_DATABASE;
 
 test(
-  "deletion guards saved variants and both formats of historical order part references",
+  "deletion guards compatibility rules, saved variants and historical order part references",
   { skip: !testConnection },
   async () => {
     if (!new URL(testConnection!).pathname.startsWith("/vesper_delete_test_")) {
@@ -30,7 +30,16 @@ test(
           const recorded = "test-recorded-" + suffix;
           const variant = "test-variant-" + suffix;
           const active = "test-active-" + suffix;
-          for (const id of [historical, recorded, variant, active]) {
+          const allowed = "test-allowed-" + suffix;
+          const excluded = "test-excluded-" + suffix;
+          for (const id of [
+            historical,
+            recorded,
+            variant,
+            active,
+            allowed,
+            excluded,
+          ]) {
             await tx.lampPart.create({
               data: {
                 id,
@@ -56,6 +65,10 @@ test(
               collectionSlug: "study-in-light",
               config: sampleProducts[0].config,
               glow: sampleProducts[0].glow,
+              compatibility: {
+                allowed: { shade: [allowed], stem: [], finish: [] },
+                excludedPairs: [[excluded, "short"]],
+              },
               variants: {
                 create: {
                   name: "Saved shade variant",
@@ -106,6 +119,15 @@ test(
           assert.equal(blockedVariant.status, "blocked");
           if (blockedVariant.status === "blocked")
             assert.equal(blockedVariant.blockers.configurations, true);
+          for (const id of [allowed, excluded]) {
+            const result = await deleteArchivedCatalogItem(tx, {
+              kind: "part",
+              id,
+            });
+            assert.equal(result.status, "blocked");
+            if (result.status === "blocked")
+              assert.equal(result.blockers.lamps, true);
+          }
           assert.deepEqual(
             await deleteArchivedCatalogItem(tx, { kind: "part", id: active }),
             { status: "active" },

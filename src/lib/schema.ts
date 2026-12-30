@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LampCompatibility } from "./lamp-compatibility";
 export const emailSchema = z
   .email()
   .max(254)
@@ -12,6 +13,28 @@ export const configSchema = z.object({
   stem: slugSchema,
   finish: slugSchema,
 });
+export const compatibilitySchema = z.object({
+  allowed: z
+    .object({
+      shade: z.array(slugSchema),
+      stem: z.array(slugSchema),
+      finish: z.array(slugSchema),
+    })
+    .optional(),
+  excludedPairs: z.array(z.tuple([slugSchema, slugSchema])),
+});
+
+export function readCompatibility(
+  value: unknown,
+): LampCompatibility | undefined {
+  if (value == null) return undefined;
+  return (
+    compatibilitySchema.safeParse(value).data ?? {
+      allowed: { shade: [], stem: [], finish: [] },
+      excludedPairs: [],
+    }
+  );
+}
 export const cartLine = z.object({
   slug: slugSchema,
   config: configSchema,
@@ -19,8 +42,18 @@ export const cartLine = z.object({
 });
 export const cartSchema = z.array(cartLine).max(12);
 export type CartLine = z.infer<typeof cartLine>;
+export const orderItemsSchema = z.array(
+  z.object({
+    slug: slugSchema,
+    name: z.string(),
+    configuration: z.string(),
+    quantity: z.number().int().positive(),
+    unit: z.number().int().nonnegative(),
+  }),
+);
 export const checkoutSchema = z.object({
   token: z.uuid(),
+  quote: z.string().min(2).max(7000),
   name: z.string().trim().min(2).max(100),
   email: emailSchema,
   address: z.string().trim().min(5).max(180),
@@ -33,10 +66,10 @@ export const accountSchema = z.object({
   password: z.string().min(12).max(128),
 });
 
-export const dollarInput = z
+export const moneyInput = z
   .string()
   .regex(/^\d{1,6}(?:\.\d{1,2})?$/)
   .transform((value) => {
-    const [dollars, cents = ""] = value.split(".");
-    return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+    const [whole, fractional = ""] = value.split(".");
+    return Number(whole) * 100 + Number(fractional.padEnd(2, "0"));
   });

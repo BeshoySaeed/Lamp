@@ -4,6 +4,7 @@ import "dotenv/config";
 import { db } from "../src/lib/db";
 import { categories, collections, sampleProducts } from "../src/lib/catalog";
 import { articles } from "../src/lib/content";
+import { demoMerchandising } from "../src/lib/demo-merchandising";
 import { hashPassword } from "../src/lib/password";
 import { accountSchema } from "../src/lib/schema";
 if (!db) throw Error("Set DATABASE_URL before seeding.");
@@ -35,6 +36,7 @@ try {
       create: {
         slug,
         ...fields,
+        merchandising: demoMerchandising[slug],
         categorySlug: category,
         collectionSlug: collection,
         images: {

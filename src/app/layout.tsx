@@ -37,6 +37,9 @@ export const metadata: Metadata = {
   description:
     "Explore Vesper lamps with interchangeable shades, structures and finishes. Design your own and see it in your room.",
   icons: { icon: "/favicon.svg" },
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined,
+  },
 };
 export default function RootLayout({
   children,

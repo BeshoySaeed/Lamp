@@ -4,7 +4,19 @@ import Image from "next/image";
 import Link from "@/components/activity-link";
 import { ArrowDown, ArrowUpRight, Power } from "lucide-react";
 
-export function AnimatedHero() {
+export function AnimatedHero({
+  image = "/images/room.webp",
+  alt = "",
+  title,
+  accent,
+  copy,
+}: {
+  image?: string;
+  alt?: string;
+  title: string;
+  accent: string;
+  copy: string;
+}) {
   const [lit, setLit] = useState(true);
   return (
     <section
@@ -29,8 +41,8 @@ export function AnimatedHero() {
       }}
     >
       <Image
-        src="/images/hero.webp"
-        alt="Forma linen dome lamp casting amber light across a dark walnut sideboard"
+        src={image}
+        alt={alt}
         fill
         preload
         sizes="100vw"
@@ -40,39 +52,35 @@ export function AnimatedHero() {
       <div className="hero-glow" />
       <div className="wrap hero-content">
         <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="light-dot" /> THE INAUGURAL COLLECTION
-          </div>
           <h1>
-            Light, shaped
-            <br />
-            <em>for living.</em>
+            {title} <br />
+            <em>{accent}</em>
           </h1>
-          <p>
-            Architectural lighting with interchangeable parts. Choose a form you
-            love and make it yours.
-          </p>
-          <div className="actions">
+          <p>{copy}</p>
+          <nav className="actions hero-paths" aria-label="Explore the lamps">
             <Link href="/shop" className="button gold">
-              Explore the collection <ArrowUpRight size={17} />
+              Shop lamps <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
             <Link href="/studio" className="button outline">
-              Design your lamp <ArrowUpRight size={17} />
+              Lamp Studio <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
-          </div>
+            <Link href="/room-preview" className="button outline">
+              Room Preview <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </nav>
         </div>
         <div className="hero-foot">
           <a href="#collection" className="scroll-link">
-            <ArrowDown size={16} /> Scroll to explore
+            <ArrowDown size={16} aria-hidden="true" /> Meet the lamps
           </a>
           <button
             className="hero-switch"
-            aria-label="Show hero lamp illumination"
+            type="button"
             aria-pressed={lit}
             onClick={() => setLit(!lit)}
           >
             <Power size={15} />
-            <span>{lit ? "Light on" : "Light off"}</span>
+            <span>Lamp light</span>
           </button>
         </div>
       </div>

@@ -32,7 +32,7 @@ export default async function Wishlist() {
         </Link>
       ) : catalog.length ? (
         <>
-          <ProductGrid products={catalog} />
+          <ProductGrid products={catalog} heading="h2" />
           {catalog.map((p) => (
             <form key={p.slug} action={toggleWishlist}>
               <input type="hidden" name="slug" value={p.slug} />

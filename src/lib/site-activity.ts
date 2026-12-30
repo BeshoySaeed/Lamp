@@ -50,6 +50,7 @@ export function isSiteRequest(
   const request = input instanceof Request ? input : null;
   const url = new URL(request?.url ?? String(input), baseHref);
   if (url.origin !== origin) return false;
+  if (url.pathname === "/api/analytics") return false;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return true;
 
   const headers = new Headers(init?.headers ?? request?.headers);

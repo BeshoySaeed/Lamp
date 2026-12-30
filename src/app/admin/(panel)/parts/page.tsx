@@ -22,6 +22,8 @@ import {
   adminMeta,
 } from "@/components/admin/ui";
 import { savePart, setPartActive } from "@/app/admin/parts/actions";
+import { savePartVerification } from "@/app/admin/checklist-actions";
+import { partVerificationSchema } from "@/lib/product-checklist";
 
 export const metadata = adminMeta("Lamp parts");
 const labels = { shade: "Shades", stem: "Structures", finish: "Finishes" };
@@ -46,6 +48,7 @@ export default async function PartsAdmin({
     edit?: string;
     new?: string;
     photo?: string;
+    verification?: string;
   }>;
 }) {
   const [db, query] = await Promise.all([requireAdmin(), searchParams]);
@@ -62,6 +65,15 @@ export default async function PartsAdmin({
   const photos = part
     ? await listPhotos(db, { kind: "part", ownerId: part.id })
     : [];
+  const record =
+    part &&
+    (await db.lampPart.findUnique({
+      where: { id: part.id },
+      select: { verification: true },
+    }));
+  const verification = partVerificationSchema.safeParse(
+    record && record.verification,
+  ).data;
   if (kind)
     return (
       <>
@@ -83,6 +95,75 @@ export default async function PartsAdmin({
           message={status}
           error={query.status !== "saved" && query.status !== "deleted"}
         />
+        {part && (
+          <div className="ops-edit-extra" id="verification">
+            <Feedback
+              message={
+                query.verification === "saved"
+                  ? "Part verification saved."
+                  : query.verification === "invalid"
+                    ? "Check the evidence fields and date."
+                    : undefined
+              }
+              error={query.verification === "invalid"}
+            />
+            <Panel
+              title="Part verification"
+              caption="Record physical checks and supporting references for this shared part."
+            >
+              <form className="ops-form" action={savePartVerification}>
+                <input name="id" type="hidden" value={part.id} />
+                <div className="ops-fields">
+                  <label>
+                    Checked models
+                    <input
+                      name="models"
+                      maxLength={400}
+                      defaultValue={verification?.models}
+                    />
+                  </label>
+                  <label>
+                    Pairing restrictions
+                    <textarea
+                      name="restrictions"
+                      rows={2}
+                      maxLength={1000}
+                      defaultValue={verification?.restrictions}
+                    />
+                  </label>
+                  <label className="ops-span">
+                    Photo, drawing or supplier reference
+                    <textarea
+                      name="reference"
+                      rows={2}
+                      maxLength={1000}
+                      defaultValue={verification?.reference}
+                    />
+                  </label>
+                  <label>
+                    Reviewer
+                    <input
+                      name="reviewer"
+                      maxLength={120}
+                      defaultValue={verification?.reviewer}
+                    />
+                  </label>
+                  <label>
+                    Review date
+                    <input
+                      name="date"
+                      type="date"
+                      defaultValue={verification?.date}
+                    />
+                  </label>
+                </div>
+                <div className="ops-form-actions">
+                  <button className="ops-button">Save part verification</button>
+                </div>
+              </form>
+            </Panel>
+          </div>
+        )}
         <Panel title={part ? partNames[kind] + " details" : "Part details"}>
           {!part && (
             <nav className="ops-tabs" aria-label="Choose part type">
@@ -123,7 +204,7 @@ export default async function PartsAdmin({
                 />
               </label>
               <label>
-                Price adjustment (USD)
+                Price adjustment (EGP)
                 <input
                   name="extra"
                   type="number"

@@ -4,21 +4,26 @@ import Link from "@/components/activity-link";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
+  BarChart3,
   Box,
   ChevronRight,
   Layers3,
   LayoutDashboard,
   LogOut,
   Mail,
+  FileText,
   Menu,
+  MessageSquare,
   Shapes,
   ShoppingBag,
+  Truck,
   X,
 } from "lucide-react";
 import { logout } from "@/app/actions";
 
 const links = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/admin/products", label: "Products", icon: Box },
   { href: "/admin/parts", label: "Lamp parts", icon: Shapes },
   {
@@ -27,6 +32,9 @@ const links = [
     icon: Layers3,
   },
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/admin/delivery", label: "Delivery rates", icon: Truck },
+  { href: "/admin/reviews", label: "Reviews", icon: MessageSquare },
+  { href: "/admin/content", label: "Storefront content", icon: FileText },
   { href: "/admin/inbox", label: "Inbox", icon: Mail },
 ];
 function AdminNav({

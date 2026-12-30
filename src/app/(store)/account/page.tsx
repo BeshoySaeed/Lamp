@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { money } from "@/lib/catalog";
 import { PageIntro } from "@/components/site";
 import { seo } from "@/lib/seo";
+import { orderItemsSchema } from "@/lib/schema";
 export const dynamic = "force-dynamic";
 export const metadata = seo(
   "Account",
@@ -24,7 +25,41 @@ export default async function Account({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
       take: 30,
+      select: {
+        id: true,
+        items: true,
+        total: true,
+        status: true,
+        isTest: true,
+        currency: true,
+        trackingReference: true,
+        paymentMethod: true,
+        paidAt: true,
+      },
     });
+    const orderHistory = orders.map(({ items, ...order }) => ({
+      ...order,
+      items: orderItemsSchema.safeParse(items).data ?? [],
+    }));
+    const shippedSlugs = [
+      ...new Set(
+        orderHistory
+          .filter(
+            ({ status }) => status === "SHIPPED" || status === "DELIVERED",
+          )
+          .flatMap(({ items }) => items.map(({ slug }) => slug)),
+      ),
+    ];
+    const activeLamps = new Set(
+      shippedSlugs.length
+        ? (
+            await db.product.findMany({
+              where: { active: true, slug: { in: shippedSlugs } },
+              select: { slug: true },
+            })
+          ).map(({ slug }) => slug)
+        : [],
+    );
     return (
       <div className="wrap page">
         <PageIntro title={"Welcome, " + user.name} description={user.email} />
@@ -43,12 +78,39 @@ export default async function Account({
         </div>
         <section className="section">
           <h2>Orders</h2>
-          {orders.length ? (
-            orders.map((x) => (
-              <p key={x.id}>
-                {x.id.slice(0, 8)} · {money(x.total)} ·{" "}
-                {x.status.toLowerCase().replaceAll("_", " ")}
-              </p>
+          {orderHistory.length ? (
+            orderHistory.map((x) => (
+              <article className="review" key={x.id}>
+                <p>
+                  {x.isTest ? "Test order" : "Order"}{" "}
+                  {x.id.slice(0, 8).toUpperCase()} ·{" "}
+                  {money(x.total, x.currency)} ·{" "}
+                  {x.status.toLowerCase().replaceAll("_", " ")}
+                </p>
+                {x.trackingReference && (
+                  <p>Tracking reference {x.trackingReference}</p>
+                )}
+                {x.paymentMethod === "CASH_ON_DELIVERY" &&
+                  !x.paidAt &&
+                  x.status !== "CANCELLED" && <p>Cash due at delivery</p>}
+                <ul>
+                  {x.items.map((item, index) => (
+                    <li key={index}>
+                      {item.name} × {item.quantity}
+                      {(x.status === "SHIPPED" || x.status === "DELIVERED") &&
+                        activeLamps.has(item.slug) && (
+                          <>
+                            {" "}
+                            ·{" "}
+                            <Link href={"/shop/" + item.slug + "#reviews"}>
+                              Review {item.name}
+                            </Link>
+                          </>
+                        )}
+                    </li>
+                  ))}
+                </ul>
+              </article>
             ))
           ) : (
             <p>No orders yet.</p>

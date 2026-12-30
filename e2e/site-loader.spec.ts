@@ -129,6 +129,7 @@ test("loading bar tracks a form submission handled by a server action", async ({
   );
   try {
     await page.goto("/contact");
+    await page.getByLabel("Topic").selectOption("Replacement parts");
     await page
       .getByLabel("Email address")
       .fill("loader-" + Date.now() + "@example.test");
@@ -141,7 +142,7 @@ test("loading bar tracks a form submission handled by a server action", async ({
     await expect(page.locator(loader)).toBeVisible();
     post.resolve();
     await expect(
-      page.getByText("Your message reached the studio inbox."),
+      page.getByRole("status").getByText("Message sent"),
     ).toBeVisible();
     await expect(page.locator(loader)).toBeHidden();
   } finally {
@@ -186,6 +187,7 @@ test("loading bar appears during a native product filter navigation", async ({
   );
   try {
     await page.goto("/shop");
+    await page.getByText("Filter and sort", { exact: true }).click();
     await page.getByLabel("Category").selectOption("table");
     await page
       .getByRole("button", { name: "Apply filters" })

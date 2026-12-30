@@ -12,6 +12,7 @@ export async function readParts(
 ): Promise<LampPart[]> {
   if (!connection) return sampleParts;
   const rows = await connection.lampPart.findMany({
+    omit: { verification: true },
     orderBy: [{ kind: "asc" }, { name: "asc" }],
   });
   return rows.map((part) => ({
@@ -22,7 +23,7 @@ export async function readParts(
 export const getParts = cache(
   unstable_cache(
     () => readParts(),
-    ["vesper-lamp-parts-v1", catalogCacheScope],
+    ["vesper-lamp-parts-v2", catalogCacheScope],
     {
       revalidate: 60,
       tags: ["catalog"],

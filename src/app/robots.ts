@@ -1,18 +1,14 @@
 import type { MetadataRoute } from "next";
 import { absolute } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: [
-        "/api/",
-        "/admin",
-        "/account",
-        "/cart",
-        "/checkout",
-        "/wishlist",
-      ],
+      disallow: ["/api/", "/admin"],
     },
     sitemap: absolute("/sitemap.xml"),
   };

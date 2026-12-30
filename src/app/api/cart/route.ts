@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cartSummary, updateCart } from "@/lib/commerce";
+import { CartPriceChangedError, cartSummary, updateCart } from "@/lib/commerce";
 import { cartLine } from "@/lib/schema";
 export const dynamic = "force-dynamic";
 export async function GET() {
@@ -14,7 +14,11 @@ export async function POST(request: Request) {
   )
     return Response.json({ error: "Invalid request." }, { status: 403 });
   const input = z
-    .object({ line: cartLine, operation: z.enum(["add", "set", "remove"]) })
+    .object({
+      line: cartLine,
+      operation: z.enum(["add", "set", "remove"]),
+      expectedUnit: z.number().int().positive().optional(),
+    })
     .safeParse(await request.json().catch(() => null));
   if (!input.success)
     return Response.json(
@@ -22,7 +26,11 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   try {
-    await updateCart(input.data.line, input.data.operation);
+    await updateCart(
+      input.data.line,
+      input.data.operation,
+      input.data.expectedUnit,
+    );
     return GET();
   } catch (error) {
     return Response.json(
@@ -30,7 +38,8 @@ export async function POST(request: Request) {
         error:
           error instanceof z.ZodError
             ? "Your bag is at its quantity limit."
-            : error instanceof Error && /unavailable/.test(error.message)
+            : error instanceof CartPriceChangedError ||
+                (error instanceof Error && /unavailable/.test(error.message))
               ? error.message
               : "Your bag could not be updated.",
       },

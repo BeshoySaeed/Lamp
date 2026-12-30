@@ -1,16 +1,21 @@
-import { Catalog, type Query } from "@/components/catalog";
-import { seo } from "@/lib/seo";
+import { Catalog } from "@/components/catalog";
+import { catalogMetadata, type Query } from "@/lib/catalog-seo";
+import { products } from "@/lib/store";
+
+const shopDescription =
+  "Explore Vesper’s modular table lamps, floor lamps, pendant lights and wall lights. Choose interchangeable shades, structures and finishes, then preview your build in your room.";
 export async function generateMetadata({
   searchParams,
 }: {
   searchParams: Promise<Query>;
 }) {
-  return seo(
-    "Shop lighting",
-    "Explore Vesper table, floor, pendant and wall lights.",
+  const [query, lamps] = await Promise.all([searchParams, products()]);
+  return catalogMetadata(
+    "Modular Lamps & Architectural Lighting",
+    shopDescription,
     "/shop",
-    undefined,
-    Object.values(await searchParams).some(Boolean),
+    query,
+    lamps.length,
   );
 }
 export default async function Shop({

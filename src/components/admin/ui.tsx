@@ -82,6 +82,9 @@ export const adminDate = new Intl.DateTimeFormat("en", {
 });
 export const orderStatuses = {
   TEST_CONFIRMED: { label: "Test confirmed", tone: "warning" },
+  AWAITING_PAYMENT: { label: "Awaiting card payment", tone: "warning" },
+  CONFIRMED: { label: "Ready to fulfill", tone: "good" },
   SHIPPED: { label: "Shipped", tone: "good" },
+  DELIVERED: { label: "Delivered", tone: "good" },
   CANCELLED: { label: "Cancelled", tone: "neutral" },
 } as const;

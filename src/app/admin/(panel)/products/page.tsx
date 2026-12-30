@@ -6,11 +6,14 @@ import { requireAdmin } from "@/lib/admin";
 import { PermanentDelete } from "@/components/admin/permanent-delete";
 import { deletionBlockers } from "@/lib/catalog-deletion";
 import { PhotoGallery } from "@/components/admin/photo-gallery";
+import { ProductChecklist } from "@/components/admin/product-checklist";
+import { ProductMerchandising } from "@/components/admin/product-merchandising";
+import { ProductCompatibility } from "@/components/admin/product-compatibility";
 import { listPhotos } from "@/lib/gallery";
 import { readParts } from "@/lib/parts-store";
 import { partKinds, partNames } from "@/lib/part-stock";
-import { money, sampleProducts } from "@/lib/catalog";
-import { configSchema, slugSchema } from "@/lib/schema";
+import { money } from "@/lib/catalog";
+import { configSchema, readCompatibility, slugSchema } from "@/lib/schema";
 import {
   AdminTitle,
   Badge,
@@ -18,7 +21,12 @@ import {
   Panel,
   adminMeta,
 } from "@/components/admin/ui";
-import { archiveProduct, saveProduct, saveStock } from "@/app/admin/actions";
+import {
+  archiveProduct,
+  saveProduct,
+  saveProductSearchMetadata,
+  saveStock,
+} from "@/app/admin/actions";
 
 export const metadata = adminMeta("Products");
 const messages: Record<string, string> = {
@@ -29,7 +37,17 @@ const messages: Record<string, string> = {
   "invalid-parts": "Select an active shade, structure, and finish.",
   invalid: "Check the product details and try again.",
   missing: "This product is no longer in the catalog.",
+  "seo-saved": "Search metadata saved.",
+  "invalid-seo": "Check the search title and description lengths.",
   duplicate: "A product already uses that slug. Choose another slug.",
+  merchandising: "Storefront placement saved.",
+  "invalid-merchandising":
+    "Check the homepage position and room preview values.",
+  compatibility: "Compatibility rules saved.",
+  "invalid-compatibility":
+    "Choose active parts and use two different part types in each incompatible pair.",
+  "default-conflict":
+    "The standard build contains an incompatible pair. Change the pair or the standard parts before saving.",
 };
 const include = {
   inventory: true,
@@ -47,6 +65,7 @@ export default async function ProductsPage({
     q?: string;
     state?: string;
     photo?: string;
+    checklist?: string;
   }>;
 }) {
   const [db, query] = await Promise.all([requireAdmin(), searchParams]);
@@ -54,7 +73,15 @@ export default async function ProductsPage({
   const create = query.view === "new" && !edit;
   const message = query.status && messages[query.status];
   const isError = query.status
-    ? !["saved", "inventory", "archived", "deleted"].includes(query.status)
+    ? ![
+        "saved",
+        "inventory",
+        "archived",
+        "deleted",
+        "merchandising",
+        "compatibility",
+        "seo-saved",
+      ].includes(query.status)
     : false;
   if (query.edit && !edit) notFound();
 
@@ -70,9 +97,7 @@ export default async function ProductsPage({
     const target =
       p && !p.active ? { kind: "product" as const, id: p.slug } : null;
     const blockers = target ? await deletionBlockers(db, target) : null;
-    const selections = p
-      ? configSchema.parse(p.config)
-      : sampleProducts[0].config;
+    const selections = p ? configSchema.parse(p.config) : undefined;
     return (
       <>
         <Link className="ops-text-link ops-back" href="/admin/products">
@@ -83,8 +108,8 @@ export default async function ProductsPage({
           description="Set the listing details, stock, and default lamp configuration."
           action={
             p ? (
-              <a className="ops-button" href="#photos">
-                Product photos
+              <a className="ops-button" href="#checklist">
+                Catalog checklist
               </a>
             ) : undefined
           }
@@ -155,7 +180,7 @@ export default async function ProductsPage({
                 </select>
               </label>
               <label>
-                Price (USD)
+                Price (EGP)
                 <input
                   type="number"
                   min="50"
@@ -182,9 +207,7 @@ export default async function ProductsPage({
                 <input
                   name="material"
                   defaultValue={p?.material}
-                  minLength={2}
                   maxLength={150}
-                  required
                 />
               </label>
               <label>
@@ -192,9 +215,7 @@ export default async function ProductsPage({
                 <input
                   name="dimensions"
                   defaultValue={p?.dimensions}
-                  minLength={2}
                   maxLength={100}
-                  required
                 />
               </label>
             </div>
@@ -206,14 +227,18 @@ export default async function ProductsPage({
                     Default {partNames[kind].toLowerCase()}
                     <select
                       name={kind}
-                      defaultValue={selections[kind]}
+                      defaultValue={
+                        selections?.[kind] ??
+                        parts.find((part) => part.kind === kind && part.active)
+                          ?.id
+                      }
                       required
                     >
                       {parts
                         .filter(
                           (part) =>
                             part.kind === kind &&
-                            (part.active || part.id === selections[kind]),
+                            (part.active || part.id === selections?.[kind]),
                         )
                         .map((part) => (
                           <option key={part.id} value={part.id}>
@@ -233,6 +258,20 @@ export default async function ProductsPage({
                 />{" "}
                 Allow shoppers to customize this lamp
               </label>
+              <input type="hidden" name="preview-setting" value="present" />
+              <label className="ops-check">
+                <input
+                  type="checkbox"
+                  name="previewEnabled"
+                  defaultChecked={p?.previewEnabled ?? true}
+                />
+                Enable interactive previews
+              </label>
+              <p className="ops-help">
+                Turn this off if the lamp does not have a suitable preview.
+                Customers can still view product photos and configure available
+                parts.
+              </p>
             </fieldset>
             <div className="ops-form-actions">
               <button className="ops-button ops-primary">
@@ -243,7 +282,10 @@ export default async function ProductsPage({
               </Link>
             </div>
             {!p && (
-              <p className="ops-help">Save the lamp to add product photos.</p>
+              <p className="ops-help">
+                Save the lamp to add photos, set its storefront placement, or
+                edit its catalog checklist.
+              </p>
             )}
           </form>
         </Panel>
@@ -252,6 +294,62 @@ export default async function ProductsPage({
             owner={{ kind: "lamp", ownerId: p.slug }}
             photos={photos}
             status={query.photo}
+          />
+        )}
+        {p && <ProductMerchandising slug={p.slug} value={p.merchandising} />}
+        {p && (
+          <div className="ops-edit-extra" id="search-metadata">
+            <Panel
+              title="Search metadata"
+              caption="Leave either field blank to use the product’s title or summary. Vesper is added to the search title automatically."
+            >
+              <form action={saveProductSearchMetadata} className="ops-form">
+                <input type="hidden" name="slug" value={p.slug} />
+                <label>
+                  Search title{" "}
+                  <input
+                    name="seoTitle"
+                    maxLength={70}
+                    defaultValue={p.seoTitle ?? ""}
+                  />
+                </label>
+                <label>
+                  Search description{" "}
+                  <textarea
+                    name="seoDescription"
+                    maxLength={170}
+                    rows={3}
+                    defaultValue={p.seoDescription ?? ""}
+                  />
+                </label>
+                <div className="ops-form-actions">
+                  <button className="ops-button">Save search metadata</button>
+                </div>
+              </form>
+            </Panel>
+          </div>
+        )}
+        {p && selections && (
+          <div className="ops-edit-extra" id="compatibility">
+            <Panel
+              title="Part compatibility"
+              caption="These rules apply in Lamp Studio, Room Preview and the bag."
+            >
+              <ProductCompatibility
+                key={JSON.stringify([p.slug, p.compatibility, selections])}
+                slug={p.slug}
+                config={selections}
+                compatibility={readCompatibility(p.compatibility)}
+                parts={parts}
+              />
+            </Panel>
+          </div>
+        )}
+        {p && (
+          <ProductChecklist
+            slug={p.slug}
+            value={p.checklist}
+            status={query.checklist}
           />
         )}
         {p && (

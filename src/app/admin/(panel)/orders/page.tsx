@@ -1,29 +1,96 @@
+import Link from "@/components/activity-link";
 import { requireAdmin } from "@/lib/admin";
 import { money } from "@/lib/catalog";
 import {
   AdminTitle,
   Badge,
+  Feedback,
   Panel,
   adminDate,
   adminMeta,
   orderStatuses,
 } from "@/components/admin/ui";
 import { saveOrder } from "@/app/admin/actions";
+import { z } from "zod";
 
 export const metadata = adminMeta("Orders");
-export default async function OrdersAdmin() {
+const addressFields = z.object({
+  name: z.string().optional(),
+  address: z.string().optional(),
+  city: z.string().optional(),
+  region: z.string().optional(),
+  countryName: z.string().optional(),
+  postal: z.string().optional(),
+  phone: z.string().optional(),
+});
+const filters = ["all", "open", "paid", "cash", "pending"] as const;
+
+export default async function OrdersAdmin({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; view?: string; page?: string }>;
+}) {
   const db = await requireAdmin();
+  const query = await searchParams;
+  const parsed = z.enum(filters).safeParse(query.view);
+  const view = parsed.data ?? "open";
+  const page = Math.min(
+    10000,
+    Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1),
+  );
   const orders = await db.order.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 30,
+    where:
+      view === "open"
+        ? {
+            status: {
+              in: [
+                "TEST_CONFIRMED",
+                "CONFIRMED",
+                "SHIPPED",
+                "AWAITING_PAYMENT",
+              ],
+            },
+          }
+        : view === "paid"
+          ? { paidAt: { not: null } }
+          : view === "cash"
+            ? { paymentMethod: "CASH_ON_DELIVERY" }
+            : view === "pending"
+              ? { status: "AWAITING_PAYMENT" }
+              : {},
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * 30,
+    take: 31,
   });
   return (
     <>
       <AdminTitle
         title="Orders"
-        description="Review recent orders and update fulfillment status."
+        description="Review payment status, delivery details and fulfillment."
       />
-      <Panel title="Recent orders" caption="The 30 most recent orders.">
+      <Feedback
+        message={
+          query.status === "blocked"
+            ? "The order was not updated. Check its payment and fulfillment status."
+            : undefined
+        }
+        error
+      />
+      <nav className="actions" aria-label="Order filters">
+        {filters.map((filter) => (
+          <Link
+            key={filter}
+            href={"/admin/orders?view=" + filter}
+            className="button outline"
+            aria-current={view === filter ? "page" : undefined}
+          >
+            {filter === "pending"
+              ? "Awaiting card payment"
+              : filter[0].toUpperCase() + filter.slice(1)}
+          </Link>
+        ))}
+      </nav>
+      <Panel title="Orders">
         {orders.length ? (
           <div
             className="ops-table-wrap"
@@ -38,44 +105,165 @@ export default async function OrdersAdmin() {
                   <th scope="col">Customer</th>
                   <th scope="col">Total</th>
                   <th scope="col">Status</th>
-                  <th scope="col">
-                    <span className="sr-only">Actions</span>
-                  </th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {orders.map((o) => (
-                  <tr key={o.id}>
-                    <th scope="row">
-                      #{o.id.slice(0, 8)}
-                      <small>{adminDate.format(o.createdAt)}</small>
-                    </th>
-                    <td>{o.email}</td>
-                    <td>{money(o.total)}</td>
-                    <td>
-                      <Badge tone={orderStatuses[o.status].tone}>
-                        {orderStatuses[o.status].label}
-                      </Badge>
-                    </td>
-                    <td>
-                      {o.status === "TEST_CONFIRMED" && (
-                        <form className="ops-order-action" action={saveOrder}>
-                          <input type="hidden" name="id" value={o.id} />
-                          <select name="status" aria-label="New status">
-                            <option value="SHIPPED">Shipped</option>
-                            <option value="CANCELLED">Cancelled</option>
-                          </select>
-                          <button className="ops-button">Update</button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {orders.slice(0, 30).map((o) => {
+                  const shipping = addressFields.safeParse(o.shipping).data;
+                  const canShip =
+                    o.status === "TEST_CONFIRMED" || o.status === "CONFIRMED";
+                  const canDeliver = o.status === "SHIPPED";
+                  const canRelease =
+                    o.status === "AWAITING_PAYMENT" &&
+                    o.paymentExpiresAt &&
+                    o.paymentExpiresAt < new Date();
+                  const cash = o.paymentMethod === "CASH_ON_DELIVERY";
+                  return (
+                    <tr key={o.id}>
+                      <th scope="row">
+                        #{o.id.slice(0, 8)}
+                        <small>
+                          {adminDate.format(o.createdAt)}
+                          {o.isTest && " · Test"}
+                        </small>
+                      </th>
+                      <td>
+                        {o.email}
+                        {shipping && (
+                          <details>
+                            <summary>Delivery address</summary>
+                            {[
+                              shipping.name,
+                              shipping.address,
+                              shipping.city,
+                              shipping.region,
+                              shipping.postal,
+                              shipping.countryName,
+                              shipping.phone,
+                            ]
+                              .filter(Boolean)
+                              .map((field, i) => (
+                                <div key={i}>{field}</div>
+                              ))}
+                          </details>
+                        )}
+                      </td>
+                      <td>
+                        {money(o.total, o.currency)}
+                        <small>
+                          {cash
+                            ? "Cash on delivery"
+                            : o.paymentMethod === "PAYMOB_CARD"
+                              ? "Paymob card"
+                              : "Test"}
+                        </small>
+                      </td>
+                      <td>
+                        <Badge tone={orderStatuses[o.status].tone}>
+                          {orderStatuses[o.status].label}
+                        </Badge>
+                        {o.status === "CANCELLED" && o.paidAt && (
+                          <p role="status">
+                            Paid after cancellation. Reconcile in Paymob.
+                          </p>
+                        )}
+                        {o.trackingReference && (
+                          <small>Tracking {o.trackingReference}</small>
+                        )}
+                        {o.paymentOrderId && (
+                          <small>Paymob order {o.paymentOrderId}</small>
+                        )}
+                        {o.paymentTransactionId && (
+                          <small>Transaction {o.paymentTransactionId}</small>
+                        )}
+                      </td>
+                      <td>
+                        {canShip && (
+                          <form className="ops-form" action={saveOrder}>
+                            <input type="hidden" name="id" value={o.id} />
+                            <select name="status" aria-label="New status">
+                              <option value="SHIPPED">Shipped</option>
+                              {!o.paidAt && (
+                                <option value="CANCELLED">Cancelled</option>
+                              )}
+                            </select>
+                            {!o.isTest && (
+                              <label>
+                                Tracking reference (optional)
+                                <input name="tracking" maxLength={120} />
+                              </label>
+                            )}
+                            <button className="ops-button">Update</button>
+                          </form>
+                        )}
+                        {canDeliver && (
+                          <form className="ops-form" action={saveOrder}>
+                            <input type="hidden" name="id" value={o.id} />
+                            <input
+                              type="hidden"
+                              name="status"
+                              value="DELIVERED"
+                            />
+                            {cash && (
+                              <label className="ops-check">
+                                <input
+                                  type="checkbox"
+                                  name="cashCollected"
+                                  required
+                                />{" "}
+                                Cash collected
+                              </label>
+                            )}
+                            <button className="ops-button">
+                              Mark delivered
+                            </button>
+                          </form>
+                        )}
+                        {canRelease && (
+                          <form className="ops-form" action={saveOrder}>
+                            <input type="hidden" name="id" value={o.id} />
+                            <input
+                              type="hidden"
+                              name="status"
+                              value="CANCELLED"
+                            />
+                            <label className="ops-check">
+                              <input
+                                type="checkbox"
+                                name="reconciled"
+                                required
+                              />{" "}
+                              I checked Paymob and confirmed this payment
+                              expired unpaid
+                            </label>
+                            <button className="ops-button">
+                              Release stock
+                            </button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : (
-          <p className="ops-empty">No orders recorded yet.</p>
+          <p className="ops-empty">No orders found.</p>
+        )}
+        {(page > 1 || orders.length > 30) && (
+          <nav className="actions" aria-label="Order pages">
+            {page > 1 && (
+              <Link href={"?view=" + view + "&page=" + (page - 1)}>
+                Previous
+              </Link>
+            )}
+            <span>Page {page}</span>
+            {orders.length > 30 && (
+              <Link href={"?view=" + view + "&page=" + (page + 1)}>Next</Link>
+            )}
+          </nav>
         )}
       </Panel>
     </>

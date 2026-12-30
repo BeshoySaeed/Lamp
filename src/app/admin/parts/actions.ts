@@ -4,7 +4,7 @@ import { z } from "zod";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { adminDatabase } from "@/lib/admin";
-import { slugSchema, configSchema, dollarInput } from "@/lib/schema";
+import { slugSchema, configSchema, moneyInput } from "@/lib/schema";
 import { partKinds, previewProfiles } from "@/lib/part-stock";
 import type { LampPartKind } from "@/generated/prisma/client";
 
@@ -12,7 +12,7 @@ const partInput = z.object({
   id: slugSchema,
   kind: z.enum(partKinds),
   name: z.string().trim().min(2).max(80),
-  extra: dollarInput.pipe(z.number().int().min(0).max(100000)),
+  extra: moneyInput.pipe(z.number().int().min(0).max(100000)),
   stock: z.coerce.number().int().min(0).max(100000),
   profile: z.string().max(20),
   color: z.string().max(7).optional(),

@@ -47,7 +47,15 @@ export async function deletionBlockers(
   );
   const orderPartIds = JSON.stringify([{ partIds: [id] }]);
   const [references] = await tx.$queryRaw<DeleteBlockers[]>`
-    SELECT EXISTS (SELECT 1 FROM "Product" WHERE ${configMatch}) AS lamps,
+    SELECT EXISTS (SELECT 1 FROM "Product" WHERE ${configMatch}
+        OR ("compatibility"->'allowed'->'shade') ? ${id}
+        OR ("compatibility"->'allowed'->'stem') ? ${id}
+        OR ("compatibility"->'allowed'->'finish') ? ${id}
+        OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements(COALESCE("compatibility"->'excludedPairs', '[]'::jsonb)) AS pair
+          WHERE pair ? ${id}
+        )
+      ) AS lamps,
       EXISTS (SELECT 1 FROM "ProductVariant" WHERE ${configMatch}) AS configurations,
       EXISTS (SELECT 1 FROM "Cart" WHERE ${itemMatch}) AS carts,
       EXISTS (SELECT 1 FROM "Order" WHERE ${itemMatch} OR items @> ${orderPartIds}::jsonb) AS orders,

@@ -1,4 +1,5 @@
 import { parts, type Configuration, type Product } from "./catalog";
+import { compatibleConfiguration } from "./lamp-compatibility";
 
 export const partKinds = ["shade", "stem", "finish"] as const;
 export type PartKind = (typeof partKinds)[number];
@@ -39,16 +40,16 @@ export const chosenParts = (catalog: LampPart[], config: Configuration) =>
   );
 
 export function configurationQuote(
-  product: Pick<Product, "price" | "config" | "stock" | "customizable">,
+  product: Pick<
+    Product,
+    "price" | "config" | "stock" | "customizable" | "compatibility"
+  >,
   config: Configuration,
   catalog: LampPart[],
 ) {
   const selection = chosenParts(catalog, config);
   const defaults = chosenParts(catalog, product.config);
   const partIds = selection.flatMap((part) => (part ? [part.id] : []));
-  const unchanged = partKinds.every(
-    (kind) => product.config[kind] === config[kind],
-  );
   const value = (options: (LampPart | undefined)[]) =>
     options.reduce((sum, part) => sum + (part?.extra ?? 0), 0);
   const price = product.price + value(selection) - value(defaults);
@@ -56,7 +57,7 @@ export function configurationQuote(
     price > 0 &&
     partIds.length === partKinds.length &&
     selection.every((part) => part?.active) &&
-    (unchanged || product.customizable !== false);
+    compatibleConfiguration(product, config);
   const stock = valid
     ? Math.min(product.stock, ...selection.map((part) => part?.stock ?? 0))
     : 0;
@@ -79,4 +80,64 @@ export function demand(items: { quantity: number; partIds: string[] }[]) {
     }
   }
   return [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+export function compatiblePartCombinations(
+  product: Pick<
+    Product,
+    "price" | "config" | "stock" | "customizable" | "compatibility"
+  >,
+  config: Configuration,
+  catalog: LampPart[],
+) {
+  if (!product.compatibility?.excludedPairs.length || !product.stock) return [];
+  const allow = product.compatibility.allowed;
+  const options = new Map(
+    partKinds.map((kind) => [
+      kind,
+      catalog
+        .filter(
+          (part) =>
+            part.kind === kind &&
+            part.active &&
+            part.stock > 0 &&
+            (!allow ||
+              part.id === product.config[kind] ||
+              allow[kind].includes(part.id)),
+        )
+        .map(({ id }) => id)
+        .sort(
+          (a, b) => Number(b === config[kind]) - Number(a === config[kind]),
+        ),
+    ]),
+  );
+  const results = new Map<
+    string,
+    { config: Configuration; label: string; price: number }
+  >();
+  for (const kind of partKinds) {
+    const [first, second] = partKinds.filter((other) => other !== kind);
+    for (const choice of options.get(kind) ?? []) {
+      if (compatibleConfiguration(product, { ...config, [kind]: choice }))
+        continue;
+      let found = false;
+      for (const a of options.get(first) ?? []) {
+        for (const b of options.get(second) ?? []) {
+          const next = { ...config, [kind]: choice, [first]: a, [second]: b };
+          if (!compatibleConfiguration(product, next)) continue;
+          const quote = configurationQuote(product, next, catalog);
+          if (!quote.stock) continue;
+          results.set(partKinds.map((partKind) => next[partKind]).join(":"), {
+            config: next,
+            label: quote.label,
+            price: quote.price,
+          });
+          found = true;
+          break;
+        }
+        if (found) break;
+      }
+    }
+  }
+  return [...results.values()];
 }

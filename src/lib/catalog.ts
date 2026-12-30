@@ -1,3 +1,6 @@
+import type { Merchandising } from "./merchandising";
+import type { LampCompatibility } from "./lamp-compatibility";
+
 export const categories = [
   {
     slug: "table",
@@ -56,16 +59,24 @@ export type Product = {
   slug: string;
   name: string;
   category: string;
+  categoryLabel?: string;
   collection: string;
   price: number;
   stock: number;
   image: string;
+  imageAlt?: string;
+  hasPhoto?: boolean;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  previewEnabled?: boolean;
   summary: string;
   material: string;
   dimensions: string;
   config: Configuration;
   customizable?: boolean;
+  compatibility?: LampCompatibility;
   baseStock?: number;
+  merchandising?: Merchandising;
   glow: {
     x: number;
     y: number;
@@ -83,6 +94,7 @@ const glow = (y: number, spread: number, x = 50) => ({
   color: "#ffc878",
   duration: 420,
 });
+export const defaultLampGlow = glow(35, 48);
 export const sampleProducts: Product[] = [
   {
     slug: "forma",
@@ -175,10 +187,12 @@ export const collections = [
     image: "/images/room.webp",
   },
 ];
-export const money = (cents: number) =>
+export const storeCurrency = "EGP";
+export const money = (cents: number, currency: string = storeCurrency) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
+    currencyDisplay: currency === "EGP" ? "code" : "symbol",
     maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
   }).format(cents / 100);
 export const categoryName = (slug: string) =>

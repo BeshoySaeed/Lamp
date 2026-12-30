@@ -53,12 +53,6 @@
   animation: vesper-activity-sweep 1.25s linear infinite;
 }
 
-.vesper-activity-inline {
-  min-height: 3rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
 @keyframes vesper-activity-sweep {
   from {
     transform: translateX(-108%);

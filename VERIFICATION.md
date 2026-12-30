@@ -44,3 +44,66 @@ The production build, strict TypeScript, ESLint, 12 unit tests and a native Post
 The production build, TypeScript, ESLint and activity tests passed. Chromium tests covered a delayed Next.js navigation, a native GET filter form, a server-action POST, and overlapping API requests with a failed POST. The tests verified the loader stayed above an open shopping-bag dialog and respected reduced motion. The existing storefront and administrator browser journeys also passed.
 
 The simplified loader uses a 3 px amber bar with a steady reduced-motion mode. The production build, ESLint, unit tests, and all four loading browser tests passed.
+
+## Five-lamp catalog checklist, accessibility and performance
+
+- Build, TypeScript, ESLint, 16 unit/integration checks and 16 Chromium journeys passed using disposable PostgreSQL data. Following the narrow-screen grid adjustment, responsive smoke checks passed across home, shop, Forma, Studio, Room Preview and About at 320, 390, 768 and 1440 px. The selected WCAG-tagged axe scan at 390 px reported zero violations on those pages. The checks include visible and accessible lighting-control names, keyboard interaction and room-photo behavior.
+- Lighthouse 13.9.1 with mobile emulation and simulated throttling on local Chromium measured Room Preview LCP of 1.3 s on two runs, down from 3.2 s on both audit runs. Studio with Forma selected measured 0 CLS on the follow-up run. The earlier audit measured 0.372 on one run and 0 on repeat. Performance scores were 100 for home, Forma, Studio and Room Preview, and 99 for shop. Field measurements were outside this run.
+- At 390 px the About page and both Studio routes transferred approximately 151 KiB and 153 KiB of encoded JavaScript respectively, compared with about 191 KiB on each in the audit sample.
+
+## Shop and editable catalog checklist
+
+- Applied the additive checklist migration to a fresh QA database, a previously seeded deletion-test database and the local workspace PostgreSQL database.
+- Build, TypeScript, ESLint, 16 unit/integration checks and 17 Chromium journeys passed. The new checklist test verifies draft saves, approved specification visibility and privacy of product and part evidence.
+- Shop and all five product pages passed layout checks at 320, 390, 768 and 1440 px. The selected mobile axe checks reported no serious or critical findings.
+
+## Connected Studio and Room Preview
+
+- Build, ESLint, TypeScript, 16 unit and integration checks, and 19 Chromium journeys passed. Browser coverage includes the exact part IDs and quote through Studio, Room Preview and the bag, photo and placement across both views, recovery from an incomplete link, and rejecting a stale displayed price without adding an item.
+- A separate responsive sweep verified 20 build transfers across all five models at 320, 390, 768 and 1440 px. The mobile preview scan reported no serious or critical findings in the selected axe checks.
+
+## Shop and product SEO
+
+- Verified titles, canonicals and structured data on Shop and all five lamp pages against the configured runtime APP_URL. Filtered Shop URLs canonicalize to Shop and carry noindex. Tracking-only URLs remain indexable.
+- Verified that published lamps appear in the sitemap, sold-out lamps remain listed with OutOfStock markup, and archived lamps and empty categories are omitted. The local seeded sitemap contained 24 canonical URLs.
+- The build, type checks, lint, 16 unit/integration checks and all 21 browser journeys passed. Public search-engine indexing and rich-result eligibility were outside this run.
+
+## Shop lamp comparison
+
+- The Shop comparison includes all published lamps with standard prices, stock, dimensions, default finish names and placement guidance. It uses checked, published measurements when available and labels unverified catalog dimensions.
+- Build, TypeScript, lint, 16 unit/integration checks and 22 browser journeys passed. Browser coverage verifies comparison under Shop filters, keyboard scrolling, product links, and publish-only measurements. Layout passed at 320, 390, 768, 1024 and 1440 px, with no selected axe violations in the comparison section at 390 and 1440 px.
+
+## Shop search and suggestions
+
+- Shop and Search lighting use the published catalog to suggest lamp names, materials and categories. Search ranks exact names first, accepts partial words and common lamp-type phrasing, and uses verified published material descriptions when available. Empty results expose likely spelling alternatives, browse suggestions or a link to retry without restrictive filters.
+- Build, TypeScript, lint, 16 unit/integration checks and 24 browser journeys passed. Suggestion and empty-result layout checks passed at 320, 390, 768 and 1440 px. The selected mobile axe scan reported no violations in the search section.
+
+## Catalog analytics
+
+- Verified cookie-free, no-referrer analytics requests, admin-only reporting, no-match versus filtered-out search counts, withholding email-like search terms, successful Room Preview photo decoding without photo data in the event, Studio edits and successful bag adds. Browser privacy signals suppress recording. Analytics requests are excluded from the site loader.
+- The additive migration applied to both a disposable QA database and the local Vesper database. Build, TypeScript, lint, 16 unit/integration checks and 25 browser journeys passed.
+
+## Homepage storytelling
+
+- Verified all five lamp stories and direct hero links to Shop, Lamp Studio and Room Preview. Tested that the homepage shade examples open the corresponding Studio builds with the same model, structure and finish.
+- Build, TypeScript, lint, 16 unit/integration checks and 26 Chromium journeys passed. Responsive checks passed at 320, 390, 768, 1024 and 1440 px. The selected mobile and desktop axe checks reported no serious or critical findings.
+
+## Shop-the-room inspiration
+
+- Verified three shoppable room scenes and five catalog links. Room Preview opens the matching sample and selected lamp, and the scene survives a trip through Lamp Studio.
+- Build, TypeScript, lint, 16 unit/integration checks and 27 Chromium journeys passed. The scene layout and preview were checked from 320 through 1440 px, with no serious or critical findings in the selected mobile and desktop axe scans.
+
+## Catalog replacement
+
+- Applied the merchandising migration to the existing local catalog and a fresh disposable PostgreSQL database. The migration preserved the sample lamp assignments as editable data.
+- Build, lint, 16 unit/integration checks and 32 existing Chromium journeys passed. The separate catalog replacement test used Admin to create a new category and lamp, upload a primary photo, edit homepage and room placements, and archive all five demo lamps in the disposable database. It verified the new homepage hero, Inspiration, room collection, Journal links, Room Preview placement, search, sitemap and the archived product response.
+- Run the replacement test only with a disposable catalog and `TEST_CATALOG_REPLACEMENT=1`. Give it a separate test admin if running after the main browser suite. Use separate build directories for storefronts backed by different databases so their prerendered and regenerated pages stay isolated.
+
+## Catalog journey matrix
+
+- Four browser journeys passed across three disposable PostgreSQL catalogs. The empty catalog returned usable empty states. The single-product catalog covered a fixed-build lamp without a photo above the previous Room Preview price limit. The mixed catalog covered paired part changes, retaining an uploaded room photo and placement, retrying an add after a service error, shared stock, a stale product price and an archived lamp.
+- Fixed inaccessible paired builds, the recommendation price limit, automatic repricing on add from listing controls, and bag presentation for lamps without photos. Build, lint, all 17 unit and integration checks, and 16 pre-checkout browser regression tests passed.
+
+## Larger-catalog staging
+
+The [staging scorecard](docs/staging-scorecard.md) records the production-build test with 500 published lamps, the Shop pagination and accessible-name fixes, and the follow-up search load, accessibility and Lighthouse results.

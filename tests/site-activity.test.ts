@@ -37,6 +37,10 @@ test("a failed request releases its activity", async () => {
 test("request matching includes site APIs, actions and navigation and skips prefetch and assets", () => {
   assert.equal(isSiteRequest("/api/cart", undefined, origin), true);
   assert.equal(
+    isSiteRequest("/api/analytics", { method: "POST" }, origin),
+    false,
+  );
+  assert.equal(
     isSiteRequest("api/cart", { method: "POST" }, origin, origin + "/"),
     true,
   );

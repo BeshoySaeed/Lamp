@@ -16,6 +16,10 @@ import {
 import { withActivity } from "@/lib/site-activity";
 import { money, type Configuration } from "@/lib/catalog";
 import type { CartLine } from "@/lib/schema";
+import type { BagAnalyticsSource } from "@/lib/analytics-events";
+import { sendCatalogActivity } from "./catalog-activity";
+import { HeaderNavigation } from "./header-navigation";
+import { HeaderSearch } from "./header-search";
 
 type Line = CartLine & {
   name: string;
@@ -40,15 +44,20 @@ async function loadBag(): Promise<Summary> {
 async function editBag(
   line: CartLine,
   operation: "add" | "set" | "remove",
+  expectedUnit?: number,
 ): Promise<Summary> {
   return withActivity(async () => {
+    const failure = "Your bag could not be updated. Try again.";
     const res = await fetch("/api/cart", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ line, operation }),
+      body: JSON.stringify({ line, operation, expectedUnit }),
+    }).catch(() => {
+      throw Error(failure);
     });
-    const data = await res.json();
-    if (!res.ok) throw Error(data.error ?? "Your bag could not be updated.");
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data)
+      throw Error(typeof data?.error === "string" ? data.error : failure);
     window.dispatchEvent(new CustomEvent("vesper:bag", { detail: data }));
     return data;
   });
@@ -92,8 +101,14 @@ export function Modal({
 }
 export function HeaderTools() {
   const [open, setOpen] = useState<"search" | "menu" | "bag" | null>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
   const [summary, setSummary] = useState<Summary>();
   const [bagError, setBagError] = useState("");
+  function dismissSearch() {
+    setOpen(null);
+    requestAnimationFrame(() => searchTrigger.current?.focus());
+  }
   useEffect(() => {
     const update = (e: Event) => setSummary((e as CustomEvent<Summary>).detail);
     window.addEventListener("vesper:bag", update);
@@ -104,14 +119,21 @@ export function HeaderTools() {
     <div className="header-actions">
       <button
         className="icon-button mobile-menu"
-        aria-label="Open navigation"
+        ref={menuTrigger}
+        aria-label="Open menu"
+        aria-haspopup="dialog"
+        aria-expanded={open === "menu"}
         onClick={() => setOpen("menu")}
       >
-        <Menu size={21} />
+        <Menu size={20} aria-hidden="true" />
+        <span>Menu</span>
       </button>
       <button
         className="icon-button"
+        ref={searchTrigger}
         aria-label="Search lighting"
+        aria-haspopup="dialog"
+        aria-expanded={open === "search"}
         onClick={() => setOpen("search")}
       >
         <Search size={19} />
@@ -138,40 +160,19 @@ export function HeaderTools() {
         {count ? <span className="bag-count">{count}</span> : null}
       </button>
       {open === "search" && (
-        <Modal title="Search lighting" onClose={() => setOpen(null)}>
-          <form
-            action="/search"
-            className="inline-field"
-            onSubmit={() => setOpen(null)}
-          >
-            <input
-              name="q"
-              aria-label="Search query"
-              placeholder="Try linen, table or Forma"
-              required
-              maxLength={80}
-            />
-            <button className="button dark">Search</button>
-          </form>
+        <Modal title="Search lighting" onClose={dismissSearch}>
+          <HeaderSearch close={() => setOpen(null)} dismiss={dismissSearch} />
         </Modal>
       )}
       {open === "menu" && (
-        <Modal title="Explore Vesper" onClose={() => setOpen(null)}>
-          <nav className="mobile-links" aria-label="Mobile navigation">
-            {[
-              ["Shop", "/shop"],
-              ["Collections", "/collections"],
-              ["Lamp Studio", "/studio"],
-              ["Room preview", "/room-preview"],
-              ["Inspiration", "/inspiration"],
-              ["Account", "/account"],
-            ].map(([name, href]) => (
-              <Link key={href} href={href} onClick={() => setOpen(null)}>
-                {name}
-                <ArrowUpRight size={17} />
-              </Link>
-            ))}
-          </nav>
+        <Modal
+          title="Explore Vesper"
+          onClose={() => {
+            setOpen(null);
+            requestAnimationFrame(() => menuTrigger.current?.focus());
+          }}
+        >
+          <HeaderNavigation onNavigate={() => setOpen(null)} />
         </Modal>
       )}
       {open === "bag" && (
@@ -200,11 +201,15 @@ export function HeaderTools() {
 export function AddToBag({
   slug,
   config,
+  expectedUnit,
+  analyticsSource = "lamp_card",
   small = false,
   disabled = false,
 }: {
   slug: string;
   config: Configuration;
+  expectedUnit?: number;
+  analyticsSource?: BagAnalyticsSource;
   small?: boolean;
   disabled?: boolean;
 }) {
@@ -215,8 +220,13 @@ export function AddToBag({
   async function add() {
     setStatus("busy");
     try {
-      await editBag({ slug, config, quantity: 1 }, "add");
+      await editBag({ slug, config, quantity: 1 }, "add", expectedUnit);
       setStatus("done");
+      sendCatalogActivity({
+        event: "added_to_bag",
+        source: analyticsSource,
+        slug,
+      });
     } catch (e) {
       setStatus("error");
       setError(e instanceof Error ? e.message : "Try again.");
@@ -285,7 +295,11 @@ export function BagItems({
     <>
       <div className="bag-list">
         {data.items.map((line) => (
-          <div className="bag-line" key={key(line)}>
+          <div
+            className="bag-line"
+            data-photo={Boolean(line.image)}
+            key={key(line)}
+          >
             {line.image && (
               <Image src={line.image} alt="" width={72} height={72} />
             )}

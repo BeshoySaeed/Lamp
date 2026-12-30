@@ -1,19 +1,27 @@
 import type { MetadataRoute } from "next";
 import { absolute } from "@/lib/seo";
 import {
+  roomCollectionPath,
+  roomCollectionSamples,
+} from "@/lib/room-collections";
+import {
   products,
   getCategories,
   getCollections,
   getArticles,
 } from "@/lib/store";
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [p, c, k, a] = await Promise.all([
+  const [lamps, categories, collections, articles] = await Promise.all([
     products(),
     getCategories(),
     getCollections(),
     getArticles(),
   ]);
+  const populatedCategories = new Set(lamps.map(({ category }) => category));
+  const populatedCollections = new Set(
+    lamps.map(({ collection }) => collection),
+  );
   return [
     "/",
     "/shop",
@@ -24,9 +32,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/about",
     "/journal",
     "/contact",
-    ...p.map((x) => "/shop/" + x.slug),
-    ...c.map((x) => "/category/" + x.slug),
-    ...k.map((x) => "/collections/" + x.slug),
-    ...a.map((x) => "/journal/" + x.slug),
-  ].map((path) => ({ url: absolute(path) }));
+    "/faq",
+    "/shipping-returns",
+    "/privacy",
+    "/terms",
+    "/accessibility",
+    ...categories
+      .filter(({ slug }) => populatedCategories.has(slug))
+      .map(({ slug }) => "/category/" + slug),
+    ...collections
+      .filter(({ slug }) => populatedCollections.has(slug))
+      .map(({ slug }) => "/collections/" + slug),
+    ...roomCollectionSamples
+      .filter((sample) =>
+        lamps.some((lamp) => lamp.merchandising?.rooms[sample]),
+      )
+      .map(roomCollectionPath),
+  ]
+    .map((path) => ({ url: absolute(path) }))
+    .concat([
+      ...lamps.map(({ slug, image, hasPhoto }) => ({
+        url: absolute("/shop/" + slug),
+        ...(hasPhoto === false ? {} : { images: [absolute(image)] }),
+      })),
+      ...articles.map(({ slug, image }) => ({
+        url: absolute("/journal/" + slug),
+        images: [absolute(image)],
+      })),
+    ]);
 }

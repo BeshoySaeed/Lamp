@@ -5,7 +5,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { lockCartReferences } from "./catalog-locks";
 import { localStore } from "./local";
 import { sampleProducts, type Product } from "./catalog";
-import { cartSchema, type CartLine } from "./schema";
+import { cartSchema, readCompatibility, type CartLine } from "./schema";
 import {
   configurationQuote,
   demand,
@@ -18,11 +18,18 @@ const keyOf = (line: CartLine) =>
   [line.slug, line.config.shade, line.config.stem, line.config.finish].join(
     "/",
   );
-const cartCookie = "vesper_cart";
+export const cartCookie = "vesper_cart";
+export class CartPriceChangedError extends Error {}
 type SellableLamp = Pick<
   Product,
-  "slug" | "name" | "image" | "price" | "stock" | "config" | "customizable"
->;
+  | "slug"
+  | "name"
+  | "price"
+  | "stock"
+  | "config"
+  | "customizable"
+  | "compatibility"
+> & { image?: string };
 
 export async function readCart() {
   const id = (await cookies()).get(cartCookie)?.value;
@@ -60,6 +67,7 @@ function merge(
 export async function updateCart(
   line: CartLine,
   operation: "add" | "set" | "remove",
+  expectedUnit?: number,
 ) {
   const jar = await cookies();
   const state = await readCart();
@@ -80,7 +88,7 @@ export async function updateCart(
           liveProducts(tx),
           readParts(tx),
         ]);
-        ensureAvailable(items, line, products, parts);
+        ensureAvailable(items, line, products, parts, expectedUnit);
       }
       await tx.cart.update({ where: { id }, data: { items } });
     });
@@ -97,7 +105,7 @@ export async function updateCart(
     );
     const items = merge(current, line, operation);
     if (operation !== "remove")
-      ensureAvailable(items, line, sampleProducts, sampleParts);
+      ensureAvailable(items, line, sampleProducts, sampleParts, expectedUnit);
     local
       .prepare(
         "INSERT INTO records VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -118,13 +126,21 @@ function ensureAvailable(
   changed: CartLine,
   products: SellableLamp[],
   parts: LampPart[],
+  expectedUnit?: number,
 ) {
-  if (
-    !priceLines(items, products, parts).find(
-      (line) => keyOf(line) === keyOf(changed),
-    )?.available
-  ) {
+  const item = priceLines(items, products, parts).find(
+    (line) => keyOf(line) === keyOf(changed),
+  );
+  if (item && item.partIds.length === 0) {
+    throw Error("This configuration is unavailable for the selected lamp.");
+  }
+  if (!item?.available) {
     throw Error("This configuration or quantity is unavailable.");
+  }
+  if (expectedUnit !== undefined && expectedUnit !== item.unit) {
+    throw new CartPriceChangedError(
+      "The price changed. Refresh this build to see the current price before adding it.",
+    );
   }
 }
 export async function liveProducts(
@@ -140,9 +156,10 @@ export async function liveProducts(
   });
   return rows.map((row) => ({
     ...row,
-    image: row.images[0]?.url ?? "/images/detail.webp",
+    image: row.images[0]?.url,
     stock: row.inventory?.quantity ?? 0,
     config: row.config as Product["config"],
+    compatibility: readCompatibility(row.compatibility),
   }));
 }
 
@@ -162,7 +179,7 @@ export function priceLines(
       unit: quote?.price ?? 0,
       configuration: quote?.label ?? Object.values(line.config).join(" / "),
       partIds: quote?.valid ? quote.partIds : [],
-      available: !!quote && quote.stock >= line.quantity,
+      available: !!quote?.valid && quote.stock >= line.quantity,
     };
   });
   const busyParts = new Set(
@@ -174,7 +191,7 @@ export function priceLines(
       .map(([id]) => id),
   );
   const lampCounts = new Map<string, number>();
-  for (const line of items)
+  for (const line of items.filter(({ partIds }) => partIds.length > 0))
     lampCounts.set(line.slug, (lampCounts.get(line.slug) ?? 0) + line.quantity);
   return items.map((line) => ({
     ...line,
@@ -196,4 +213,10 @@ export async function cartSummary() {
     items,
     total: items.reduce((sum, line) => sum + line.unit * line.quantity, 0),
   };
+}
+
+export function checkoutQuote(items: ReturnType<typeof priceLines>) {
+  return JSON.stringify(
+    items.map((item) => [keyOf(item), item.quantity, item.unit]).sort(),
+  );
 }

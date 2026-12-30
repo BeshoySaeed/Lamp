@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ArrowUpRight, Power, Sun } from "lucide-react";
 import { money, categoryName, type Product } from "@/lib/catalog";
 import { AddToBag, Modal } from "./shopping";
+import { sendCatalogActivity } from "./catalog-activity";
 
 export function LightGlow({
   product,
@@ -105,38 +106,68 @@ export function ColorTemperatureControl({
     </fieldset>
   );
 }
-export function LampProductCard({ product }: { product: Product }) {
+export function LampProductCard({
+  product,
+  heading: Heading,
+}: {
+  product: Product;
+  heading: "h2" | "h3";
+}) {
   const [lit, setLit] = useState<boolean | undefined>(undefined);
   const [quick, setQuick] = useState(false);
-  const title = categoryName(product.category);
+  const title = product.categoryLabel ?? categoryName(product.category);
+  const hasPhoto = product.hasPhoto !== false;
+  const hasLighting = hasPhoto && product.previewEnabled !== false;
   return (
     <article className="product-card">
-      <div className="card-photo lamp-scene" data-lit={lit}>
+      <div
+        className="card-photo lamp-scene"
+        data-lit={lit}
+        data-fit={
+          product.category === "floor" || product.category === "architectural"
+            ? "full"
+            : undefined
+        }
+      >
+        {!hasPhoto && (
+          <span className="product-photo-empty">Photo unavailable</span>
+        )}
         <Link
           className="photo-link"
           href={"/shop/" + product.slug}
           aria-label={"View " + product.name}
         >
-          <Image
-            src={product.image}
-            alt={product.name + " " + title.toLowerCase() + " in a studio"}
-            fill
-            sizes="(max-width: 650px) 92vw, (max-width: 1000px) 45vw, 33vw"
-          />
-          <LightGlow product={product} />
+          {hasPhoto ? (
+            <Image
+              src={product.image}
+              alt={product.imageAlt ?? product.name + " " + title.toLowerCase()}
+              fill
+              sizes="(max-width: 650px) 92vw, (max-width: 1000px) 45vw, 33vw"
+            />
+          ) : null}
+          {hasLighting && <LightGlow product={product} />}
         </Link>
-        <LightSwitch
-          value={!!lit}
-          onChange={setLit}
-          label={"Toggle " + product.name + " lighting"}
-        />
+        {hasLighting && (
+          <LightSwitch
+            value={!!lit}
+            onChange={setLit}
+            label={"Toggle " + product.name + " lighting"}
+          />
+        )}
         <div className="card-actions">
-          <button onClick={() => setQuick(true)} className="button pale small">
+          <button
+            onClick={() => {
+              setQuick(true);
+              sendCatalogActivity({ event: "quick_view", slug: product.slug });
+            }}
+            className="button pale small"
+          >
             Quick view
           </button>
           <AddToBag
             slug={product.slug}
             config={product.config}
+            expectedUnit={product.price}
             small
             disabled={!product.stock}
           />
@@ -145,11 +176,14 @@ export function LampProductCard({ product }: { product: Product }) {
       <div className="card-caption">
         <div>
           <p className="eyebrow">{title}</p>
-          <h3>
+          <Heading>
             <Link href={"/shop/" + product.slug}>{product.name}</Link>
-          </h3>
+          </Heading>
         </div>
-        <span>{money(product.price)}</span>
+        <div className="card-price">
+          <strong>{money(product.price)}</strong>
+          <p>{product.stock ? "In stock" : "Sold out"}</p>
+        </div>
       </div>
       {quick && (
         <Modal title={product.name} onClose={() => setQuick(false)}>
@@ -161,6 +195,7 @@ export function LampProductCard({ product }: { product: Product }) {
             <AddToBag
               slug={product.slug}
               config={product.config}
+              expectedUnit={product.price}
               disabled={!product.stock}
             />
             <Link href={"/shop/" + product.slug} className="button outline">
@@ -172,11 +207,21 @@ export function LampProductCard({ product }: { product: Product }) {
     </article>
   );
 }
-export function ProductGrid({ products }: { products: Product[] }) {
+export function ProductGrid({
+  products,
+  heading = "h3",
+}: {
+  products: Product[];
+  heading?: "h2" | "h3";
+}) {
   return (
     <div className="product-grid">
       {products.map((product) => (
-        <LampProductCard key={product.slug} product={product} />
+        <LampProductCard
+          key={product.slug}
+          product={product}
+          heading={heading}
+        />
       ))}
     </div>
   );
@@ -192,6 +237,7 @@ export function ProductGallery({
   const [image, setImage] = useState(0);
   const [brightness, setBrightness] = useState(85);
   const [tone, setTone] = useState("#ffc878");
+  const hasLighting = product.previewEnabled !== false;
   const views = images.length
     ? images
     : [
@@ -200,22 +246,34 @@ export function ProductGallery({
           alt: product.name + " lamp in the Vesper studio",
         },
       ];
+  const view = views[image] ?? views[0];
   return (
-    <div>
-      <div className="gallery-photo lamp-scene" data-lit={lit}>
+    <div className="product-gallery">
+      <div
+        className="gallery-photo lamp-scene"
+        data-lit={lit}
+        data-fit={
+          product.category === "floor" || product.category === "architectural"
+            ? "full"
+            : undefined
+        }
+      >
         <Image
-          priority
-          src={views[image].url}
-          alt={views[image].alt}
+          loading="eager"
+          fetchPriority={image === 0 ? "high" : undefined}
+          src={view.url}
+          alt={view.alt}
           fill
-          sizes="(max-width: 750px) 94vw, 55vw"
+          sizes="(max-width: 800px) 94vw, 55vw"
         />
-        <LightGlow
-          product={product}
-          brightness={brightness / 100}
-          tone={tone}
-        />
-        <LightSwitch value={!!lit} onChange={setLit} />
+        {hasLighting && (
+          <LightGlow
+            product={product}
+            brightness={brightness / 100}
+            tone={tone}
+          />
+        )}
+        {hasLighting && <LightSwitch value={!!lit} onChange={setLit} />}
       </div>
       {views.length > 1 && (
         <div className="thumbnails">
@@ -224,7 +282,7 @@ export function ProductGallery({
               type="button"
               key={view.url}
               onClick={() => setImage(i)}
-              aria-label={"View image " + (i + 1)}
+              aria-label={"View image " + (i + 1) + ": " + view.alt}
               aria-pressed={image === i}
             >
               <Image src={view.url} alt="" height={65} width={65} />
@@ -232,22 +290,28 @@ export function ProductGallery({
           ))}
         </div>
       )}
-      <div className="lighting-controls">
-        <BrightnessSlider
-          value={brightness}
-          onChange={(v) => {
-            setLit(true);
-            setBrightness(v);
-          }}
-        />
-        <ColorTemperatureControl
-          value={tone}
-          onChange={(v) => {
-            setLit(true);
-            setTone(v);
-          }}
-        />
-      </div>
+      {hasLighting && (
+        <details className="gallery-lighting">
+          <summary>Preview light settings</summary>
+          <div className="lighting-controls">
+            <BrightnessSlider
+              value={brightness}
+              onChange={(v) => {
+                setLit(true);
+                setBrightness(v);
+              }}
+            />
+            <ColorTemperatureControl
+              value={tone}
+              onChange={(v) => {
+                setLit(true);
+                setTone(v);
+              }}
+            />
+          </div>
+          <p className="form-note">Illustrative preview of light and color.</p>
+        </details>
+      )}
     </div>
   );
 }

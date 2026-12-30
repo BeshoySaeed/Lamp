@@ -57,7 +57,7 @@ test("administrator publishes a shared part and shopper sees live pricing and st
     .getByLabel("Part ID")
     .fill(name.toLowerCase().replaceAll(" ", "-"));
   await addShade.getByLabel("Display name").fill(name);
-  await addShade.getByLabel("Price adjustment (USD)").fill("52.00");
+  await addShade.getByLabel("Price adjustment (EGP)").fill("52.00");
   await addShade.getByLabel("Units in stock").fill("1");
   await addShade.getByRole("button", { name: "Add part" }).click();
   await expect(page.getByRole("status")).toHaveText("Part updated.");
@@ -65,7 +65,7 @@ test("administrator publishes a shared part and shopper sees live pricing and st
   const shopper = await browser.newPage();
   await shopper.goto(new URL("/studio?lamp=forma", page.url()).href);
   await shopper.getByRole("button", { name, exact: true }).click();
-  await expect(shopper.locator(".studio-total")).toContainText("$332");
+  await expect(shopper.locator(".studio-total")).toContainText("EGP 332");
   await shopper
     .getByRole("button", { name: "Add to bag", exact: true })
     .click();

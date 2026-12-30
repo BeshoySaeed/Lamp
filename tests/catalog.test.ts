@@ -13,6 +13,42 @@ test("every original build uses its listed price", () => {
       lamp.price,
     );
 });
+test("compatibility rules preserve defaults and reject excluded parts and pairs", () => {
+  const lamp = sampleProducts[0];
+  const restricted = {
+    ...lamp,
+    compatibility: {
+      allowed: { shade: ["cone"], stem: ["arc"], finish: [] },
+      excludedPairs: [["cone", "arc"]] as [string, string][],
+    },
+  };
+  for (const config of [
+    lamp.config,
+    { ...lamp.config, shade: "cone" },
+    { ...lamp.config, stem: "arc" },
+  ]) {
+    assert.equal(
+      configurationQuote(restricted, config, sampleParts).valid,
+      true,
+    );
+  }
+  for (const config of [
+    { ...lamp.config, shade: "orbit" },
+    { ...lamp.config, shade: "cone", stem: "arc" },
+  ]) {
+    const quote = configurationQuote(restricted, config, sampleParts);
+    assert.equal(quote.valid, false);
+    assert.equal(quote.stock, 0);
+  }
+  assert.equal(
+    configurationQuote(
+      lamp,
+      { ...lamp.config, shade: "cone", stem: "arc" },
+      sampleParts,
+    ).valid,
+    true,
+  );
+});
 test("modular changes use price differences across different base models", () => {
   const forma = sampleProducts[0],
     still = sampleProducts[1];
@@ -83,18 +119,16 @@ test("password verification uses a salted hash", () => {
   assert.ok(verifyPassword(password, hash));
   assert.equal(verifyPassword(password + "x", hash), false);
 });
-test("test provider validates payment input and returns a test reference", async () => {
+test("test provider validates payment input and returns a test reference", () => {
   assert.equal(
-    (
-      await paymentProvider().confirm({
-        orderId: "unique",
-        amount: 22000,
-        currency: "USD",
-      })
-    ).reference,
+    paymentProvider().confirm({
+      orderId: "unique",
+      amount: 22000,
+      currency: "USD",
+    }).reference,
     "test_unique",
   );
-  await assert.rejects(
+  assert.throws(() =>
     paymentProvider().confirm({
       orderId: "unique",
       amount: -100,

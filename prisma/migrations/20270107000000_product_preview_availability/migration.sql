@@ -1,0 +1,1 @@
+ALTER TABLE "Product" ADD COLUMN "previewEnabled" BOOLEAN NOT NULL DEFAULT true;

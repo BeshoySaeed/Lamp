@@ -1,5 +1,4 @@
-import { Footer, Header, StructuredData } from "@/components/site";
-import { origin, absolute } from "@/lib/seo";
+import { Footer, Header } from "@/components/site";
 
 export default function StoreLayout({
   children,
@@ -16,15 +15,6 @@ export default function StoreLayout({
         {children}
       </main>
       <Footer />
-      <StructuredData
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Organization",
-          name: "Vesper",
-          url: origin,
-          logo: absolute("/favicon.svg"),
-        }}
-      />
     </>
   );
 }

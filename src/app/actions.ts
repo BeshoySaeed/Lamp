@@ -14,15 +14,25 @@ import {
   emailSchema,
   cartSchema,
   slugSchema,
-  configSchema,
 } from "@/lib/schema";
 import { hashPassword } from "@/lib/password";
-import { readCart, priceLines, liveProducts } from "@/lib/commerce";
+import {
+  readCart,
+  priceLines,
+  liveProducts,
+  checkoutQuote,
+} from "@/lib/commerce";
 import { readParts } from "@/lib/parts-store";
-import { lockCartReferences } from "@/lib/catalog-locks";
-import { demand } from "@/lib/part-stock";
+import {
+  CheckoutError,
+  priceCheckout,
+  reserveCheckout,
+  snapshotCheckout,
+} from "@/lib/checkout-stock";
+import { storeCurrency } from "@/lib/catalog";
 import { paymentProvider } from "@/lib/payment";
 import { rateLimit } from "@/lib/limit";
+import { contactTopics } from "@/lib/contact-topics";
 
 export async function subscribe(form: FormData) {
   const email = emailSchema.safeParse(form.get("email"));
@@ -44,6 +54,7 @@ export async function contact(form: FormData) {
   const input = z
     .object({
       email: emailSchema,
+      topic: z.enum(contactTopics).optional(),
       message: z.string().trim().min(10).max(2000),
     })
     .safeParse(Object.fromEntries(form));
@@ -53,11 +64,15 @@ export async function contact(form: FormData) {
     !(await rateLimit("contact", input.data.email, 5))
   )
     redirect("/contact?status=error");
-  if (db) await db.inquiry.create({ data: input.data });
-  else
-    localStore()
-      .prepare("INSERT INTO records VALUES (?,?)")
-      .run("contact:" + randomUUID(), JSON.stringify(input.data));
+  try {
+    if (db) await db.inquiry.create({ data: input.data });
+    else
+      localStore()
+        .prepare("INSERT INTO records VALUES (?,?)")
+        .run("contact:" + randomUUID(), JSON.stringify(input.data));
+  } catch {
+    redirect("/contact?status=unavailable");
+  }
   redirect("/contact?status=sent");
 }
 export async function login(form: FormData) {
@@ -132,91 +147,59 @@ export async function checkout(form: FormData) {
     !(await rateLimit("checkout", input.data.email, 8))
   )
     redirect("/checkout?status=invalid");
-  const { token, email, discount, ...shipping } = input.data;
-  const { id, lines } = await readCart();
+  const { token, quote, email, discount, ...shipping } = input.data;
+  const { id } = await readCart();
   if (!id) redirect("/cart");
   const user = await currentUser();
   const orderId = token;
-  const provider = paymentProvider();
   try {
+    const provider = paymentProvider();
     if (db) {
       await db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Cart" WHERE id = ${id} FOR UPDATE`;
         const existing = await tx.order.findUnique({
           where: { id: orderId },
-          select: { email: true },
+          select: { email: true, checkoutCartId: true, userId: true },
         });
         if (existing) {
-          if (existing.email !== email) throw Error("checkout token");
+          if (
+            existing.checkoutCartId !== id ||
+            existing.email !== email ||
+            existing.userId !== (user?.id ?? null)
+          )
+            throw Error("checkout token");
           return;
         }
 
-        const stored = await tx.cart.findUnique({ where: { id } });
-        const current = cartSchema.parse(stored?.items ?? []);
-        if (!current.length) throw Error("empty");
-        await lockCartReferences(tx, current, "checkout");
-        const skus = [...new Set(current.map((x) => x.slug))].sort();
-        const rows = await tx.product.findMany({
-          where: { active: true, slug: { in: skus } },
-          include: {
-            inventory: true,
-            images: { orderBy: { position: "asc" }, take: 1 },
-          },
-        });
-        const items = priceLines(
-          current,
-          rows.map((p) => ({
-            ...p,
-            image: p.images[0]?.url ?? "/images/detail.webp",
-            stock: p.inventory?.quantity ?? 0,
-            config: configSchema.parse(p.config),
-          })),
-          await readParts(tx),
-        );
-        if (items.some((x) => !x.available)) throw Error("unavailable");
-        for (const [partId, quantity] of demand(items)) {
-          const reserve = await tx.lampPart.updateMany({
-            where: { id: partId, active: true, stock: { gte: quantity } },
-            data: { stock: { decrement: quantity } },
-          });
-          if (reserve.count !== 1) throw Error("unavailable");
-        }
-        for (const slug of skus) {
-          const quantity = items
-            .filter((x) => x.slug === slug)
-            .reduce((sum, x) => sum + x.quantity, 0);
-          const reserve = await tx.inventory.updateMany({
-            where: { productSlug: slug, quantity: { gte: quantity } },
-            data: { quantity: { decrement: quantity } },
-          });
-          if (reserve.count !== 1) throw Error("unavailable");
-        }
-        const code = discount
+        const priced = await priceCheckout(tx, id, quote);
+        const { items, subtotal } = priced;
+        const discountCode = discount?.trim().toUpperCase();
+        const code = discountCode
           ? await tx.discount.findFirst({
               where: {
-                code: discount.trim().toUpperCase(),
+                code: discountCode,
                 active: true,
                 OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
               },
             })
           : null;
-        const subtotal = items.reduce((sum, p) => sum + p.unit * p.quantity, 0);
+        if (discountCode && !code) throw new CheckoutError("discount");
+        await reserveCheckout(tx, priced);
         const total =
           subtotal -
           Math.round(
             (subtotal * Math.min(100, Math.max(0, code?.percent ?? 0))) / 100,
           );
-        await provider.confirm({ orderId, amount: total, currency: "USD" });
+        provider.confirm({ orderId, amount: total, currency: storeCurrency });
         await tx.order.create({
           data: {
             id: orderId,
+            checkoutCartId: id,
             userId: user?.id,
             email,
             shipping,
-            items: items.map(({ image, ...item }) => ({
-              ...item,
-              image: image ?? null,
-            })),
+            items: snapshotCheckout(items),
+            currency: storeCurrency,
             total,
           },
         });
@@ -230,8 +213,11 @@ export async function checkout(form: FormData) {
         const previous = local
           .prepare("SELECT value FROM records WHERE key=?")
           .get("order:" + orderId);
-        if (previous && JSON.parse(String(previous.value)).email !== email)
-          throw Error("checkout token");
+        if (previous) {
+          const stored = JSON.parse(String(previous.value));
+          if (stored.email !== email || stored.checkoutCartId !== id)
+            throw Error("checkout token");
+        }
         if (!previous) {
           const current = cartSchema.parse(
             JSON.parse(
@@ -242,14 +228,25 @@ export async function checkout(form: FormData) {
               ),
             ),
           );
-          if (!lines.length || !current.length) throw Error("empty");
+          if (!current.length) throw new CheckoutError("changed");
           const items = priceLines(current, assets, parts);
           if (items.some((x) => !x.available)) throw Error("unavailable");
+          if (checkoutQuote(items) !== quote)
+            throw new CheckoutError("changed");
           const total = items.reduce((sum, x) => sum + x.unit * x.quantity, 0);
-          await provider.confirm({ orderId, amount: total, currency: "USD" });
+          provider.confirm({ orderId, amount: total, currency: storeCurrency });
           local
             .prepare("INSERT INTO records VALUES (?,?)")
-            .run("order:" + orderId, JSON.stringify({ email, items, total }));
+            .run(
+              "order:" + orderId,
+              JSON.stringify({
+                email,
+                items,
+                total,
+                currency: storeCurrency,
+                checkoutCartId: id,
+              }),
+            );
           local
             .prepare("UPDATE records SET value=? WHERE key=?")
             .run("[]", "cart:" + id);
@@ -260,8 +257,11 @@ export async function checkout(form: FormData) {
         throw error;
       }
     }
-  } catch {
-    redirect("/checkout?status=unavailable");
+  } catch (error) {
+    redirect(
+      "/checkout?status=" +
+        (error instanceof CheckoutError ? error.status : "unavailable"),
+    );
   }
   updateTag("catalog");
   (await cookies()).set("vesper_receipt", orderId, {

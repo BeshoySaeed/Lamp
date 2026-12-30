@@ -39,7 +39,7 @@ test("archived lamps and parts require confirmation and stay protected while in 
   await editor
     .getByLabel("Summary")
     .fill("Disposable catalog removal test lamp.");
-  await editor.getByLabel("Price (USD)").fill("125.00");
+  await editor.getByLabel("Price (EGP)").fill("125.00");
   await editor.getByLabel("Inventory").fill("5");
   await editor.getByLabel("Materials").fill("Linen");
   await editor.getByLabel("Dimensions").fill("25 × 35 cm");
@@ -88,7 +88,7 @@ test("archived lamps and parts require confirmation and stay protected while in 
   ).toBeDisabled();
   await expect(
     page.getByText(
-      "A lamp uses this part as a default, including archived lamps.",
+      "A lamp uses this part in its standard build or compatibility rules, including archived lamps.",
     ),
   ).toBeVisible();
 

@@ -8,7 +8,8 @@ import {
 import type { DeleteBlockers, DeleteTarget } from "@/lib/catalog-deletion";
 
 const blockerMessages = {
-  lamps: "A lamp uses this part as a default, including archived lamps.",
+  lamps:
+    "A lamp uses this part in its standard build or compatibility rules, including archived lamps.",
   configurations: "A saved lamp configuration uses this item.",
   carts: "A shopping bag contains this item.",
   orders: "An order contains this item, including cancelled or test orders.",

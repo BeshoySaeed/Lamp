@@ -13,3 +13,7 @@ Wide single image as precision 3 by 2 contact sheet of SIX adjacent equal rectan
 ## Sample room
 
 Landscape 3:2 real architectural interiors photograph, dusk, premium restrained modernist apartment reading corner with dark walnut low sideboard on right, taupe linen and leather armchair at lower left, soft faded travertine wall, shadows from window to the left, muted earthy brown, a subtle olive branch arrangement far right. Sideboard surface largely empty to allow a lamp preview to be positioned on it. No lamps, no people, no text. Moody but sufficiently well lit to distinguish surfaces. Cinematic architectural magazine, brushed natural materials, tactile texture.
+
+## Dining and hallway sample rooms
+
+The Inspiration page and Room Preview use two additional ImageGen interiors. `room-dining.webp` shows an oval walnut dining table beneath an open area reserved for pendant placement. `room-hallway.webp` shows a walnut console and plaster wall next to an open passage, with space for a wall or floor lamp. Both are illustrative backgrounds. Product photos and the Room Preview model represent the featured lamps separately.

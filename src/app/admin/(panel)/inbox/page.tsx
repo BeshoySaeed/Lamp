@@ -25,6 +25,11 @@ export default async function InboxAdmin() {
                     {adminDate.format(item.createdAt)}
                   </time>
                 </div>
+                {item.topic && (
+                  <p>
+                    <strong>{item.topic}</strong>
+                  </p>
+                )}
                 <p>{item.message}</p>
               </li>
             ))}

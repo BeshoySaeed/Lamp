@@ -11,8 +11,17 @@ enum Role {
 }
 enum OrderStatus {
   TEST_CONFIRMED
+  AWAITING_PAYMENT
+  CONFIRMED
   SHIPPED
+  DELIVERED
   CANCELLED
+}
+
+enum OrderPaymentMethod {
+  TEST
+  CASH_ON_DELIVERY
+  PAYMOB_CARD
 }
 model User {
   id           String @id @default(cuid())
@@ -42,11 +51,17 @@ model Product {
   slug           String @id
   name           String
   summary        String
+  seoTitle       String?
+  seoDescription String?
   price          Int
   material       String
   dimensions     String
+  checklist      Json?
+  merchandising  Json?
   config         Json
   customizable   Boolean @default(true)
+  previewEnabled Boolean @default(true)
+  compatibility  Json?
   glow           Json
   active         Boolean @default(true)
   categorySlug   String
@@ -99,12 +114,24 @@ model Wishlist {
 }
 model Order {
   id          String @id
+  checkoutCartId String?
   userId      String?
   user        User? @relation(fields: [userId], references: [id])
   email       String
   shipping    Json
   items       Json
   total       Int
+  currency    String @default("USD")
+  deliveryFee Int @default(0)
+  isTest      Boolean @default(true)
+  paymentMethod OrderPaymentMethod @default(TEST)
+  paymentOrderId String? @unique
+  paymentIntegrationId Int?
+  paymentTransactionId String? @unique
+  paymentUrl String?
+  paymentExpiresAt DateTime?
+  paidAt DateTime?
+  trackingReference String?
   status      OrderStatus @default(TEST_CONFIRMED)
   createdAt   DateTime @default(now())
   @@index([userId, createdAt])
@@ -118,6 +145,7 @@ model Review {
   rating      Int
   body        String
   published   Boolean @default(false)
+  createdAt   DateTime @default(now())
   @@unique([userId, productSlug])
   @@index([productSlug, published])
 }
@@ -127,6 +155,26 @@ model Discount {
   active    Boolean @default(true)
   expiresAt DateTime?
 }
+model DeliveryCountry {
+  code       String @id
+  name       String
+  defaultFee Int?
+  active     Boolean @default(true)
+  cash       Boolean @default(true)
+  card       Boolean @default(false)
+  cities     DeliveryCity[]
+}
+
+model DeliveryCity {
+  id          String @id @default(cuid())
+  countryCode String
+  country     DeliveryCountry @relation(fields: [countryCode], references: [code])
+  region      String @default("")
+  city        String
+  fee         Int
+  active      Boolean @default(true)
+  @@unique([countryCode, region, city])
+}
 model BlogPost {
   slug        String @id
   title       String
@@ -135,6 +183,13 @@ model BlogPost {
   body        Json
   published   Boolean @default(false)
   publishedAt DateTime @default(now())
+  sample      String?
+}
+model EditorialContent {
+  key      String      @id
+  value    Json
+  mediaId  String?     @unique
+  media    MediaAsset? @relation(fields: [mediaId], references: [id])
 }
 model NewsletterSubscription {
   email     String @id
@@ -143,6 +198,7 @@ model NewsletterSubscription {
 model Inquiry {
   id        String @id @default(cuid())
   email     String
+  topic     String?
   message   String
   createdAt DateTime @default(now())
 }
@@ -151,6 +207,16 @@ model RateBucket {
   count   Int
   expires DateTime
   @@index([expires])
+}
+
+model CatalogMetric {
+  day       DateTime @db.Date
+  event     String
+  source    String
+  dimension String
+  count     Int      @default(0)
+
+  @@id([day, event, source, dimension])
 }
 
 enum LampPartKind {
@@ -168,6 +234,7 @@ model LampPart {
   active   Boolean @default(true)
   profile  String
   color    String?
+  verification Json?
   images   LampPartImage[]
   @@index([kind, active, name])
 }
@@ -186,6 +253,7 @@ model MediaAsset {
   createdAt    DateTime @default(now())
   productImage ProductImage?
   partImage    LampPartImage?
+  editorial    EditorialContent?
 }
 
 model LampPartImage {
