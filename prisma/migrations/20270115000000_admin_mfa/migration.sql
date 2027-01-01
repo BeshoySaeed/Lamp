@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "mfaSecret" TEXT, ADD COLUMN "mfaLastStep" INTEGER;

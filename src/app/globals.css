@@ -1516,6 +1516,14 @@ input[type="checkbox"] {
   font-size: 0.82rem;
   color: var(--muted);
 }
+.checkout-error {
+  color: #962e29;
+  font-size: 0.86rem;
+  margin: 4px 0 0;
+}
+.stack-form [aria-invalid="true"] {
+  border-color: #962e29;
+}
 .faq-sections {
   max-width: 800px;
   display: grid;

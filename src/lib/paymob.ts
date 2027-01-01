@@ -41,6 +41,7 @@ export async function startPaymobPayment(
   config: NonNullable<ReturnType<typeof paymobConfig>>,
   order: {
     id: string;
+    reference?: string;
     total: number;
     name: string;
     email: string;
@@ -80,7 +81,7 @@ export async function startPaymobPayment(
         floor: "NA",
         apartment: "NA",
       },
-      special_reference: order.id,
+      special_reference: order.reference ?? order.id,
       expiration: lifetimeSeconds,
       notification_url: config.origin + "/api/paymob/webhook",
       redirection_url: config.origin + "/api/paymob/return",

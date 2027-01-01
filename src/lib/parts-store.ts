@@ -9,9 +9,12 @@ type PartConnection = Pick<Prisma.TransactionClient, "lampPart">;
 
 export async function readParts(
   connection: PartConnection | null = db,
+  ids?: string[],
 ): Promise<LampPart[]> {
   if (!connection) return sampleParts;
+  if (ids?.length === 0) return [];
   const rows = await connection.lampPart.findMany({
+    where: ids ? { id: { in: ids } } : undefined,
     omit: { verification: true },
     orderBy: [{ kind: "asc" }, { name: "asc" }],
   });

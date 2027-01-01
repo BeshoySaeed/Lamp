@@ -12,6 +12,10 @@
     "e2e": "playwright test",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "orders:send-email": "tsx scripts/drain-order-email.ts",
+    "orders:release-expired": "tsx scripts/release-expired-orders.ts",
+    "release:check": "tsx scripts/check-release.ts",
+    "admin:enroll-mfa": "tsx scripts/enroll-admin-mfa.ts",
     "postinstall": "prisma generate",
     "setup:local": "node scripts/start-local-setup.mjs"
   },
@@ -26,6 +30,7 @@
     "motion": "latest",
     "next": "latest",
     "next-auth": "beta",
+    "otpauth": "9.6.0",
     "pg": "latest",
     "react": "latest",
     "react-dom": "latest",

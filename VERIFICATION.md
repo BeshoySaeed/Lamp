@@ -1,5 +1,18 @@
 # Verification
 
+## Checkout and launch hardening
+
+- A PostgreSQL test verified that concurrent card setup requests share one provider launch. A failed setup can retry, and cancellation during provider setup does not expose a payment link.
+- Disposable PostgreSQL checks verified one email event per order transition, single-worker delivery under concurrency, and retry after a simulated provider failure.
+- Three browser journeys passed through the loopback HTTPS proxy. They covered one-use recovery links and session revocation, administrator authenticator enforcement and code replay rejection, and dynamic delivery, cash collection, and refund reconciliation.
+- The HTTPS checks verified the readiness endpoint, secure cookie attributes, and a 404 from the local administrator bootstrap on the staging process.
+- All 23 unit and PostgreSQL integration tests passed. Two concurrent bags could not reserve the same last component. The expired-reservation test verified one stock restoration under simultaneous maintenance workers and kept orders with a Paymob link reserved. A follow-up browser run passed the three HTTPS commerce and security journeys and header search.
+- The updated cash order journey verified a carrier tracking link on the guest receipt and a recorded full refund. A separate admin browser check verified that saved policy drafts were private until published.
+- Automated checkout scans at 320 and 390 pixels found no selected WCAG-tagged violations or horizontal overflow. The 500-lamp search retest handled 12,815 requests at 30 workers with zero failures and measured 468.4 ms p95 from input to visible suggestions across 12 samples.
+- A fresh disposable PostgreSQL database migrated and seeded successfully. The repository includes a GitHub Actions workflow for migrations, production build and verification. It has not run on GitHub yet.
+- The password-protected HTTPS staging fixture rejected unauthenticated storefront access, returned noindex headers, and left the signed payment callback, browser return and health routes reachable. A replayed simulated callback confirmed one order and queued one unsent confirmation. The protected browser run also passed saved-build aftercare and removal of an archived lamp from the wishlist.
+- The release preflight identified missing hosted origin, Paymob and email configuration, and approved delivery rates in the workspace environment. Provider transactions, external email delivery and live-domain checks remain pending.
+
 ## Build and automated checks
 
 - Production build, strict TypeScript and ESLint passed.

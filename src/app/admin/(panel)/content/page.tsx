@@ -4,11 +4,17 @@ import {
   saveHomeContent,
   saveJournalGuide,
   saveRoomContent,
+  saveServicePolicy,
 } from "@/app/admin/content-actions";
 import { GuideSteps } from "@/components/admin/guide-steps";
 import { AdminTitle, Feedback, Panel, adminMeta } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin";
-import { getHomeContent, getRoomScene } from "@/lib/editorial";
+import {
+  getHomeContent,
+  getRoomScene,
+  getServicePolicy,
+  servicePolicyFields,
+} from "@/lib/editorial";
 import { guideStepsSchema, homeFields, roomKeys } from "@/lib/editorial-schema";
 import type { BlogPost } from "@/generated/prisma/client";
 
@@ -32,7 +38,7 @@ export default async function ContentAdmin({
   searchParams: Promise<{ status?: string; section?: string }>;
 }) {
   const db = await requireAdmin();
-  const [query, home, rooms, guides] = await Promise.all([
+  const [query, home, rooms, guides, policy] = await Promise.all([
     searchParams,
     getHomeContent(),
     Promise.all(
@@ -42,13 +48,14 @@ export default async function ContentAdmin({
       where: { sample: { not: null } },
       orderBy: [{ publishedAt: "desc" }, { slug: "asc" }],
     }),
+    getServicePolicy(),
   ]);
   const homeKeys = Object.keys(homeFields) as (keyof typeof homeFields)[];
   return (
     <>
       <AdminTitle
         title="Storefront content"
-        description="Edit the homepage, room scenes and Journal guides."
+        description="Edit the homepage, room scenes, Journal guides and service policies."
       />
       <Feedback
         message={query.status && feedback[query.status]}
@@ -70,7 +77,43 @@ export default async function ContentAdmin({
         <a className="ops-button" href="#guides">
           Journal guides
         </a>
+        <a className="ops-button" href="#service-policy">
+          Service policies
+        </a>
       </nav>
+      <div id="service-policy" className="editorial-admin-section">
+        <Panel
+          title="Service policies"
+          caption="Publish the approved delivery, return and warranty terms for customers."
+        >
+          <form action={saveServicePolicy} className="ops-form">
+            {Object.entries(servicePolicyFields).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <textarea
+                  name={key}
+                  rows={4}
+                  maxLength={2000}
+                  defaultValue={
+                    policy?.[key as keyof typeof servicePolicyFields] ?? ""
+                  }
+                />
+              </label>
+            ))}
+            <label className="ops-check">
+              <input
+                type="checkbox"
+                name="published"
+                defaultChecked={policy?.published}
+              />{" "}
+              Publish on Shipping &amp; Returns
+            </label>
+            <div className="ops-form-actions">
+              <button className="ops-button">Save service policies</button>
+            </div>
+          </form>
+        </Panel>
+      </div>
       <div id="home" className="editorial-admin-section">
         <Panel
           title="Homepage"

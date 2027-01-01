@@ -16,8 +16,18 @@ import {
   snapshotCheckout,
 } from "@/lib/checkout-stock";
 import { checkoutOrigin, egyptCheckoutMode } from "@/lib/egypt-delivery";
-import { paymobConfig, startPaymobPayment } from "@/lib/paymob";
+import { paymobConfig } from "@/lib/paymob";
+import { prepareCardPayment } from "@/lib/card-payment-setup";
+import { enqueueOrderMessage } from "@/lib/order-messages";
+import { cartCookie } from "@/lib/commerce";
 import { rateLimit } from "@/lib/limit";
+import {
+  checkoutMessages,
+  checkoutPhoneError,
+  checkoutValidation,
+  type CheckoutFeedback,
+  type CheckoutField,
+} from "@/lib/checkout-feedback";
 
 const orderInput = checkoutSchema.omit({ discount: true }).extend({
   postal: z.string().trim().max(16),
@@ -32,12 +42,36 @@ const orderInput = checkoutSchema.omit({ discount: true }).extend({
   method: z.enum(["CASH_ON_DELIVERY", "PAYMOB_CARD"]),
 });
 
-export async function placeDeliveryOrder(form: FormData) {
+class DeliveryInputError extends Error {
+  constructor(readonly field: CheckoutField, message: string) {
+    super(message);
+  }
+}
+
+export async function placeDeliveryOrder(
+  _previous: CheckoutFeedback,
+  form: FormData,
+): Promise<CheckoutFeedback> {
   const mode = egyptCheckoutMode();
   if (!db || (mode !== "sandbox" && mode !== "live"))
-    redirect("/checkout?status=payment");
+    return { message: checkoutMessages.payment };
+  const countryCode = form.get("country");
+  const enteredPhone = form.get("phone");
+  let phone = typeof enteredPhone === "string" ? enteredPhone.replace(/[\s()-]/g, "") : "";
+  if (countryCode === "EG" && /^01[0125]\d{8}$/.test(phone)) phone = "+2" + phone;
+  const phoneError =
+    !/^\+[1-9]\d{7,14}$/.test(phone) ||
+    (countryCode === "EG" && !/^\+201[0125]\d{8}$/.test(phone))
+      ? checkoutPhoneError(countryCode)
+      : undefined;
   const input = orderInput.safeParse(Object.fromEntries(form));
-  if (!input.success) redirect("/checkout?status=invalid");
+  if (!input.success) {
+    const feedback = checkoutValidation(input.error, form, true);
+    if (phoneError && !feedback.errors?.phone)
+      feedback.errors = { ...feedback.errors, phone: phoneError };
+    return feedback;
+  }
+  if (phoneError) return { errors: { phone: phoneError } };
 
   const {
     token,
@@ -49,13 +83,6 @@ export async function placeDeliveryOrder(form: FormData) {
     country,
     ...address
   } = input.data;
-  let phone = address.phone.replace(/[\s()-]/g, "");
-  if (country === "EG" && /^01[0125]\d{8}$/.test(phone)) phone = "+2" + phone;
-  if (
-    !/^\+[1-9]\d{7,14}$/.test(phone) ||
-    (country === "EG" && !/^\+201[0125]\d{8}$/.test(phone))
-  )
-    redirect("/checkout?status=invalid");
   const user = await currentUser();
   const { id } = await readCart();
   if (!id) redirect("/cart");
@@ -66,16 +93,15 @@ export async function placeDeliveryOrder(form: FormData) {
     !(await rateLimit("delivery-order", id, 12)) ||
     (phoneKey && !(await rateLimit("delivery-phone", phoneKey, 8)))
   )
-    redirect("/checkout?status=invalid");
+    return { message: checkoutMessages.limited };
 
   const isTest = mode === "sandbox";
   const card = method === "PAYMOB_CARD";
   const paymob = card ? paymobConfig(isTest) : null;
-  if (card && !paymob) redirect("/checkout?status=payment");
+  if (card && !paymob) return { errors: { method: checkoutMessages.payment } };
 
-  let destination: string | null = null;
   try {
-    destination = await db.$transaction(
+    await db.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Cart" WHERE id = ${id} FOR UPDATE`;
         const previous = await tx.order.findUnique({ where: { id: token } });
@@ -87,19 +113,17 @@ export async function placeDeliveryOrder(form: FormData) {
             previous.paymentMethod !== method
           )
             throw Error("Order mismatch");
-          return previous.status === "AWAITING_PAYMENT" &&
-            previous.paymentExpiresAt &&
-            previous.paymentExpiresAt > new Date()
-            ? previous.paymentUrl
-            : null;
+          return;
         }
 
         await tx.$queryRaw`SELECT code FROM "DeliveryCountry" WHERE code = ${country} FOR SHARE`;
         const market = await tx.deliveryCountry.findUnique({
           where: { code: country },
         });
-        if (!market?.active || !(card ? market.card : market.cash))
-          throw new CheckoutError("delivery");
+        if (!market?.active)
+          throw new DeliveryInputError("country", "Choose a country where delivery is available.");
+        if (!(card ? market.card : market.cash))
+          throw new DeliveryInputError("method", "Choose a payment method available in this country.");
         let fee = market.defaultFee;
         let { city, region } = address;
         if (deliveryCity) {
@@ -108,7 +132,7 @@ export async function placeDeliveryOrder(form: FormData) {
             where: { id: deliveryCity },
           });
           if (!area?.active || area.countryCode !== country)
-            throw new CheckoutError("delivery");
+            throw new DeliveryInputError("deliveryCity", "Choose an available delivery city or district.");
           ({ city, region, fee } = area);
         } else {
           const override = await tx.deliveryCity.findFirst({
@@ -118,7 +142,8 @@ export async function placeDeliveryOrder(form: FormData) {
             },
             select: { id: true },
           });
-          if (override) throw new CheckoutError("delivery");
+          if (override)
+            throw new DeliveryInputError("city", "Choose this city from the delivery city or district list if available.");
         }
         if (fee == null || fee !== deliveryFee)
           throw new CheckoutError("delivery");
@@ -136,15 +161,7 @@ export async function placeDeliveryOrder(form: FormData) {
           country,
           countryName: market.name,
         };
-        const payment = paymob
-          ? await startPaymobPayment(paymob, {
-              ...shipping,
-              id: token,
-              total,
-              email,
-            })
-          : null;
-        await tx.order.create({
+        const saved = await tx.order.create({
           data: {
             id: token,
             checkoutCartId: id,
@@ -158,19 +175,28 @@ export async function placeDeliveryOrder(form: FormData) {
             isTest,
             paymentMethod: method,
             paymentIntegrationId: paymob?.integrationId,
-            ...payment,
+            paymentExpiresAt: card
+              ? new Date(Date.now() + 15 * 60 * 1000)
+              : null,
             status: card ? "AWAITING_PAYMENT" : "CONFIRMED",
           },
         });
+        if (!card) await enqueueOrderMessage(tx, saved, "confirmed");
         await tx.cart.update({ where: { id }, data: { items: [] } });
-        return payment?.paymentUrl ?? null;
       },
       { timeout: 12000 },
     );
   } catch (error) {
-    if (error instanceof CheckoutError)
-      redirect("/checkout?status=" + error.status);
-    redirect("/checkout?status=" + (card ? "payment" : "unavailable"));
+    if (error instanceof DeliveryInputError)
+      return { errors: { [error.field]: error.message } };
+    if (error instanceof CheckoutError) {
+      if (error.status === "changed" || error.status === "delivery")
+        revalidatePath("/checkout");
+      return { message: checkoutMessages[error.status] };
+    }
+    return {
+      message: card ? checkoutMessages.payment : checkoutMessages.unavailable,
+    };
   }
   updateTag("catalog");
   revalidatePath("/admin/orders");
@@ -178,8 +204,48 @@ export async function placeDeliveryOrder(form: FormData) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 3600,
+    maxAge: 7 * 24 * 3600,
     secure: checkoutOrigin()?.startsWith("https:") ?? false,
   });
+  const destination = paymob
+    ? await prepareCardPayment(db, token, paymob).catch(() => null)
+    : null;
   redirect(destination ?? "/checkout/receipt");
+}
+
+export async function resumeCardPayment(form: FormData) {
+  const [jar, user] = await Promise.all([cookies(), currentUser()]);
+  const requestedId = z.uuid().safeParse(form.get("orderId")).data;
+  const id =
+    requestedId ?? z.uuid().safeParse(jar.get("vesper_receipt")?.value).data;
+  const cartId = jar.get(cartCookie)?.value;
+  const mode = egyptCheckoutMode();
+  if (!db || !id || (mode !== "live" && mode !== "sandbox"))
+    redirect("/checkout/receipt");
+  const order = await db.order.findUnique({
+    where: { id },
+    select: { checkoutCartId: true, userId: true, isTest: true },
+  });
+  if (
+    !order ||
+    order.isTest !== (mode === "sandbox") ||
+    !(
+      (user && order.userId === user.id) ||
+      (!requestedId && cartId && order.checkoutCartId === cartId)
+    )
+  )
+    redirect("/checkout/receipt");
+  if (requestedId)
+    jar.set("vesper_receipt", id, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 3600,
+      secure: checkoutOrigin()?.startsWith("https:") ?? false,
+    });
+  const config = paymobConfig(order.isTest);
+  const destination = config
+    ? await prepareCardPayment(db, id, config).catch(() => null)
+    : null;
+  redirect(destination ?? "/checkout/receipt?payment=unavailable");
 }

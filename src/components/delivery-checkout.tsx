@@ -1,9 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { placeDeliveryOrder } from "@/app/delivery-checkout-actions";
 import { money } from "@/lib/catalog";
+import {
+  checkoutFieldAttributes,
+  CheckoutFieldError,
+  CheckoutFormError,
+  CheckoutInput,
+  useCheckoutFocus,
+} from "@/components/checkout-fields";
 
 type Country = {
   code: string;
@@ -50,6 +57,9 @@ export function DeliveryCheckout({
   userEmail?: string;
   unavailable: boolean;
 }) {
+  const [feedback, submit] = useActionState(placeDeliveryOrder, {});
+  const form = useCheckoutFocus(feedback);
+  const { errors, message } = feedback;
   const [code, setCode] = useState(
     countries.length === 1 ? countries[0].code : "",
   );
@@ -75,35 +85,29 @@ export function DeliveryCheckout({
 
   return (
     <div className="detail-grid">
-      <form action={placeDeliveryOrder} className="stack-form">
+      <form
+        ref={form}
+        action={submit}
+        className="stack-form"
+        noValidate
+        onReset={(event) => {
+          // A server validation response must preserve the customer's selections.
+          event.preventDefault();
+        }}
+      >
         <input type="hidden" name="token" value={token} />
         <input type="hidden" name="quote" value={quote} />
         <input type="hidden" name="deliveryFee" value={fee ?? ""} />
         <input type="hidden" name="deliveryCity" value={city?.id ?? ""} />
-        <label>
-          Full name{" "}
-          <input
-            name="name"
-            autoComplete="name"
-            defaultValue={userName}
-            minLength={2}
-            maxLength={100}
-            required
-          />
-        </label>
-        <label>
-          Email{" "}
-          <input
-            name="email"
-            type="email"
-            autoComplete="email"
-            defaultValue={userEmail}
-            required
-          />
-        </label>
-        <label>
-          Country
+        <CheckoutFormError message={message} />
+        <CheckoutInput name="name" label="Full name" autoComplete="name"
+          initialValue={userName} minLength={2} maxLength={100} required error={errors?.name} />
+        <CheckoutInput name="email" label="Email" type="email" autoComplete="email"
+          initialValue={userEmail} maxLength={254} required error={errors?.email} />
+        <div>
+          <label htmlFor="checkout-country">Country</label>
           <select
+            {...checkoutFieldAttributes("country", errors?.country)}
             name="country"
             autoComplete="country"
             value={code}
@@ -123,11 +127,13 @@ export function DeliveryCheckout({
               </option>
             ))}
           </select>
-        </label>
+          <CheckoutFieldError name="country" error={errors?.country} />
+        </div>
         {country && country.cities.length > 0 && (
-          <label>
-            Delivery city or district
+          <div>
+            <label htmlFor="checkout-deliveryCity">Delivery city or district</label>
             <select
+              {...checkoutFieldAttributes("deliveryCity", errors?.deliveryCity)}
               value={cityId}
               required
               onChange={(event) => setCityId(event.target.value)}
@@ -145,7 +151,8 @@ export function DeliveryCheckout({
                 <option value="other">Other city</option>
               )}
             </select>
-          </label>
+            <CheckoutFieldError name="deliveryCity" error={errors?.deliveryCity} />
+          </div>
         )}
         <div key={code + "/" + cityId} className="stack-form">
           {city || !customCity ? (
@@ -155,60 +162,25 @@ export function DeliveryCheckout({
             </>
           ) : (
             <>
-              <label>
-                City{" "}
-                <input
-                  name="city"
-                  autoComplete="address-level2"
-                  minLength={2}
-                  maxLength={80}
-                  required
-                />
-              </label>
-              <label>
-                State or governorate (optional){" "}
-                <input
-                  name="region"
-                  autoComplete="address-level1"
-                  maxLength={80}
-                />
-              </label>
+              <CheckoutInput name="city" label="City" autoComplete="address-level2"
+                minLength={2} maxLength={100} required error={errors?.city} />
+              <CheckoutInput name="region" label="State or governorate (optional)"
+                autoComplete="address-level1" maxLength={80} error={errors?.region} />
             </>
           )}
         </div>
-        <label>
-          Phone{" "}
-          <input
-            name="phone"
-            type="tel"
-            autoComplete="tel"
-            maxLength={30}
-            required
-            aria-describedby="delivery-phone-note"
-          />
-        </label>
-        <p className="form-note" id="delivery-phone-note">
-          {code === "EG"
+        <CheckoutInput name="phone" label="Phone" type="tel" autoComplete="tel"
+          maxLength={30} required error={errors?.phone} note={code === "EG"
             ? "Enter a local Egyptian mobile number or use +20."
-            : "Include the country calling code, starting with +."}
-        </p>
-        <label>
-          Street address{" "}
-          <input
-            name="address"
-            autoComplete="street-address"
-            minLength={5}
-            maxLength={180}
-            required
-          />
-        </label>
-        <label>
-          Postal code (optional){" "}
-          <input name="postal" autoComplete="postal-code" maxLength={16} />
-        </label>
-        <label>
-          Payment method
+            : "Include the country calling code, starting with +."} />
+        <CheckoutInput name="address" label="Street address" autoComplete="street-address"
+          minLength={5} maxLength={180} required error={errors?.address} />
+        <CheckoutInput name="postal" label="Postal code (optional)" autoComplete="postal-code"
+          maxLength={16} error={errors?.postal} />
+        <div>
+          <label htmlFor="checkout-method">Payment method</label>
           <select
+            {...checkoutFieldAttributes("method", errors?.method)}
             name="method"
             value={payment}
             required
@@ -226,9 +198,10 @@ export function DeliveryCheckout({
               <option value="PAYMOB_CARD">Visa or card via Paymob</option>
             )}
           </select>
-        </label>
+          <CheckoutFieldError name="method" error={errors?.method} />
+        </div>
         <Submit
-          disabled={unavailable || fee == null || !payment}
+          disabled={unavailable}
           card={payment === "PAYMOB_CARD"}
         />
       </form>

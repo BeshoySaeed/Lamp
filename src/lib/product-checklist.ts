@@ -128,6 +128,37 @@ export function readProductChecklist(value: unknown) {
   return productChecklistSchema.safeParse(value ?? {}).data;
 }
 
+export function missingLaunchChecks(
+  value: unknown,
+  hasPhoto: boolean,
+  previewEnabled: boolean,
+) {
+  const record = readProductChecklist(value);
+  const required = [
+    "fit",
+    "materials",
+    "electrical",
+    "compatibility",
+    "inventory",
+    "photography",
+    "storefront",
+    ...(previewEnabled ? (["cutout"] as const) : []),
+  ] as const;
+  const missing: string[] = [];
+  if (!record?.published)
+    missing.push("published checklist with review evidence");
+  for (const key of required) {
+    if (!record?.checked.includes(key)) missing.push(checklistItems[key]);
+  }
+  if (!record?.specs.dimensions) missing.push("measured dimensions");
+  if (!record?.specs.weight) missing.push("measured weight");
+  if (!record?.specs.materials) missing.push("materials");
+  if (!record?.specs.electrical) missing.push("electrical ratings");
+  if (!record?.specs.installation) missing.push("installation details");
+  if (!hasPhoto) missing.push("product photo");
+  return missing;
+}
+
 export function publicSpecificationGroups(
   value: unknown,
 ): { title: string; rows: PublicSpecification[] }[] {

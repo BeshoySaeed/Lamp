@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { isCompletedCardSale, verifyPaymobTransaction } from "@/lib/paymob";
+import { enqueueOrderMessage } from "@/lib/order-messages";
 
 const maxPayload = 256 * 1024;
 
@@ -64,7 +65,12 @@ export async function POST(request: Request) {
         paymentUrl: null,
       },
     });
-    if (!result.count) {
+    if (result.count) {
+      const saved = await tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+      });
+      await enqueueOrderMessage(tx, saved, "confirmed");
+    } else {
       // Record funds received after a verified manual release for reconciliation.
       await tx.order.updateMany({
         where: { id: order.id, status: "CANCELLED", paidAt: null },

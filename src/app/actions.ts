@@ -15,7 +15,7 @@ import {
   cartSchema,
   slugSchema,
 } from "@/lib/schema";
-import { hashPassword } from "@/lib/password";
+import { hashPasswordAsync } from "@/lib/password";
 import {
   readCart,
   priceLines,
@@ -33,6 +33,11 @@ import { storeCurrency } from "@/lib/catalog";
 import { paymentProvider } from "@/lib/payment";
 import { rateLimit } from "@/lib/limit";
 import { contactTopics } from "@/lib/contact-topics";
+import {
+  checkoutMessages,
+  checkoutValidation,
+  type CheckoutFeedback,
+} from "@/lib/checkout-feedback";
 
 export async function subscribe(form: FormData) {
   const email = emailSchema.safeParse(form.get("email"));
@@ -81,6 +86,7 @@ export async function login(form: FormData) {
     await signIn("credentials", {
       email: form.get("email"),
       password: form.get("password"),
+      otp: form.get("otp") ?? "",
       redirect: false,
     });
   } catch (error) {
@@ -106,7 +112,7 @@ export async function register(form: FormData) {
       data: {
         email: parsed.data.email,
         name: parsed.data.name,
-        passwordHash: hashPassword(parsed.data.password),
+        passwordHash: await hashPasswordAsync(parsed.data.password),
       },
     });
   } catch {
@@ -139,14 +145,27 @@ export async function toggleWishlist(form: FormData) {
   revalidatePath("/wishlist");
   revalidatePath("/shop/" + slug);
 }
-export async function checkout(form: FormData) {
+export async function removeSavedLamp(form: FormData) {
+  const slug = slugSchema.parse(form.get("slug"));
+  const user = await currentUser();
+  if (!db || !user) redirect("/account");
+  await db.wishlist.deleteMany({
+    where: { userId: user.id, productSlug: slug },
+  });
+  revalidatePath("/wishlist");
+  revalidatePath("/shop/" + slug);
+}
+export async function checkout(
+  _previous: CheckoutFeedback,
+  form: FormData,
+): Promise<CheckoutFeedback> {
   const input = checkoutSchema.safeParse(Object.fromEntries(form));
+  if (!input.success) return checkoutValidation(input.error, form);
   if (
-    !input.success ||
     !(await rateLimit("checkout", "all", 100)) ||
     !(await rateLimit("checkout", input.data.email, 8))
   )
-    redirect("/checkout?status=invalid");
+    return { message: checkoutMessages.limited };
   const { token, quote, email, discount, ...shipping } = input.data;
   const { id } = await readCart();
   if (!id) redirect("/cart");
@@ -235,18 +254,16 @@ export async function checkout(form: FormData) {
             throw new CheckoutError("changed");
           const total = items.reduce((sum, x) => sum + x.unit * x.quantity, 0);
           provider.confirm({ orderId, amount: total, currency: storeCurrency });
-          local
-            .prepare("INSERT INTO records VALUES (?,?)")
-            .run(
-              "order:" + orderId,
-              JSON.stringify({
-                email,
-                items,
-                total,
-                currency: storeCurrency,
-                checkoutCartId: id,
-              }),
-            );
+          local.prepare("INSERT INTO records VALUES (?,?)").run(
+            "order:" + orderId,
+            JSON.stringify({
+              email,
+              items,
+              total,
+              currency: storeCurrency,
+              checkoutCartId: id,
+            }),
+          );
           local
             .prepare("UPDATE records SET value=? WHERE key=?")
             .run("[]", "cart:" + id);
@@ -258,10 +275,13 @@ export async function checkout(form: FormData) {
       }
     }
   } catch (error) {
-    redirect(
-      "/checkout?status=" +
-        (error instanceof CheckoutError ? error.status : "unavailable"),
-    );
+    if (error instanceof CheckoutError) {
+      if (error.status === "discount")
+        return { errors: { discount: checkoutMessages.discount } };
+      if (error.status === "changed") revalidatePath("/checkout");
+      return { message: checkoutMessages[error.status] };
+    }
+    return { message: checkoutMessages.unavailable };
   }
   updateTag("catalog");
   (await cookies()).set("vesper_receipt", orderId, {

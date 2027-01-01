@@ -2,6 +2,7 @@ import Link from "@/components/activity-link";
 import { AdminTitle, Panel, adminMeta } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin";
 import { utcAnalyticsDay } from "@/lib/catalog-analytics";
+import { money, storeCurrency } from "@/lib/catalog";
 
 export const metadata = adminMeta("Analytics");
 
@@ -29,32 +30,45 @@ export default async function AnalyticsPage({
   const start = utcAnalyticsDay();
   start.setUTCDate(start.getUTCDate() - days + 1);
   const period = { day: { gte: start } };
-  const [activity, lamps, emptySearches] = await Promise.all([
-    db.catalogMetric.groupBy({
-      by: ["event", "source"],
-      where: period,
-      _sum: { count: true },
-    }),
-    db.catalogMetric.groupBy({
-      by: ["event", "dimension"],
-      where: {
-        ...period,
-        event: { in: ["product_view", "quick_view", "added_to_bag"] },
-      },
-      _sum: { count: true },
-    }),
-    db.catalogMetric.groupBy({
-      by: ["dimension", "source"],
-      where: { ...period, event: "search_no_results" },
-      _sum: { count: true },
-      orderBy: [
-        { _sum: { count: "desc" } },
-        { dimension: "asc" },
-        { source: "asc" },
-      ],
-      take: 12,
-    }),
-  ]);
+  const liveOrders = { isTest: false, currency: storeCurrency };
+  const [activity, lamps, emptySearches, started, paid, refunds] =
+    await Promise.all([
+      db.catalogMetric.groupBy({
+        by: ["event", "source"],
+        where: period,
+        _sum: { count: true },
+      }),
+      db.catalogMetric.groupBy({
+        by: ["event", "dimension"],
+        where: {
+          ...period,
+          event: { in: ["product_view", "quick_view", "added_to_bag"] },
+        },
+        _sum: { count: true },
+      }),
+      db.catalogMetric.groupBy({
+        by: ["dimension", "source"],
+        where: { ...period, event: "search_no_results" },
+        _sum: { count: true },
+        orderBy: [
+          { _sum: { count: "desc" } },
+          { dimension: "asc" },
+          { source: "asc" },
+        ],
+        take: 12,
+      }),
+      db.order.count({ where: { ...liveOrders, createdAt: { gte: start } } }),
+      db.order.aggregate({
+        where: { ...liveOrders, paidAt: { gte: start } },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      db.order.aggregate({
+        where: { ...liveOrders, refundedAt: { gte: start } },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+    ]);
   const lampActivity = new Map<
     string,
     { views: number; quickViews: number; adds: number }
@@ -142,6 +156,22 @@ export default async function AnalyticsPage({
         ))}
       </div>
       <div className="ops-overview">
+        <Panel
+          title="Orders and payments"
+          caption="Live EGP orders only. Payments and refunds are counted on the dates they were recorded."
+        >
+          <MetricList
+            rows={[
+              ["Orders started", started],
+              ["Payments received", paid._count._all],
+              ["Full refunds", refunds._count._all],
+            ]}
+          />
+          <p>
+            Net collected{" "}
+            {money((paid._sum.total ?? 0) - (refunds._sum.total ?? 0))}
+          </p>
+        </Panel>
         <Panel title="Lamp activity">
           {topLamps.length ? (
             <div

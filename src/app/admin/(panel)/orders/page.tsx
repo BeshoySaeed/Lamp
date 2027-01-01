@@ -171,11 +171,19 @@ export default async function OrdersAdmin({
                         {o.trackingReference && (
                           <small>Tracking {o.trackingReference}</small>
                         )}
+                        {o.trackingUrl && (
+                          <a href={o.trackingUrl} rel="noreferrer">
+                            Track shipment
+                          </a>
+                        )}
                         {o.paymentOrderId && (
                           <small>Paymob order {o.paymentOrderId}</small>
                         )}
                         {o.paymentTransactionId && (
                           <small>Transaction {o.paymentTransactionId}</small>
+                        )}
+                        {o.refundReference && (
+                          <small>Refund reference {o.refundReference}</small>
                         )}
                       </td>
                       <td>
@@ -188,11 +196,21 @@ export default async function OrdersAdmin({
                                 <option value="CANCELLED">Cancelled</option>
                               )}
                             </select>
-                            {!o.isTest && (
-                              <label>
-                                Tracking reference (optional)
-                                <input name="tracking" maxLength={120} />
-                              </label>
+                            {o.paymentMethod !== "TEST" && (
+                              <>
+                                <label>
+                                  Tracking reference (optional)
+                                  <input name="tracking" maxLength={120} />
+                                </label>
+                                <label>
+                                  Carrier tracking link (optional)
+                                  <input
+                                    name="trackingUrl"
+                                    type="url"
+                                    maxLength={500}
+                                  />
+                                </label>
+                              </>
                             )}
                             <button className="ops-button">Update</button>
                           </form>
@@ -228,20 +246,69 @@ export default async function OrdersAdmin({
                               name="status"
                               value="CANCELLED"
                             />
-                            <label className="ops-check">
-                              <input
-                                type="checkbox"
-                                name="reconciled"
-                                required
-                              />{" "}
-                              I checked Paymob and confirmed this payment
-                              expired unpaid
-                            </label>
+                            {o.paymentOrderId && (
+                              <label className="ops-check">
+                                <input
+                                  type="checkbox"
+                                  name="reconciled"
+                                  required
+                                />{" "}
+                                I checked Paymob and confirmed this payment
+                                expired unpaid
+                              </label>
+                            )}
                             <button className="ops-button">
                               Release stock
                             </button>
                           </form>
                         )}
+                        {!!o.paidAt &&
+                          !o.refundedAt &&
+                          [
+                            "CONFIRMED",
+                            "SHIPPED",
+                            "DELIVERED",
+                            "CANCELLED",
+                          ].includes(o.status) && (
+                            <details>
+                              <summary>Record full refund</summary>
+                              <form className="ops-form" action={saveOrder}>
+                                <input type="hidden" name="id" value={o.id} />
+                                <input
+                                  type="hidden"
+                                  name="status"
+                                  value="REFUNDED"
+                                />
+                                <label>
+                                  Refund reference{" "}
+                                  <input
+                                    name="refundReference"
+                                    minLength={2}
+                                    maxLength={120}
+                                    required
+                                  />
+                                </label>
+                                <label className="ops-check">
+                                  <input
+                                    type="checkbox"
+                                    name="refundConfirmed"
+                                    required
+                                  />{" "}
+                                  Full refund already completed
+                                </label>
+                                {o.status !== "CANCELLED" && (
+                                  <label className="ops-check">
+                                    <input type="checkbox" name="restock" />{" "}
+                                    Return these items and parts to saleable
+                                    stock
+                                  </label>
+                                )}
+                                <button className="ops-button">
+                                  Record refund
+                                </button>
+                              </form>
+                            </details>
+                          )}
                       </td>
                     </tr>
                   );

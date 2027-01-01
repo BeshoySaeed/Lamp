@@ -40,7 +40,7 @@ export function HeaderSearch({
       } catch {
         if (!controller.signal.aborted) setResponse({ term, results: null });
       }
-    }, 180);
+    }, 120);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

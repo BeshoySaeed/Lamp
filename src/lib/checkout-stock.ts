@@ -1,8 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { cartSchema, configSchema, readCompatibility } from "@/lib/schema";
-import { checkoutQuote, priceLines } from "@/lib/commerce";
+import { cartSchema, slugSchema } from "@/lib/schema";
+import { z } from "zod";
+import { cartCatalog, checkoutQuote, priceLines } from "@/lib/commerce";
 import { lockCartReferences } from "@/lib/catalog-locks";
-import { readParts } from "@/lib/parts-store";
 import { demand } from "@/lib/part-stock";
 
 export class CheckoutError extends Error {
@@ -24,24 +24,8 @@ export async function priceCheckout(
   if (!current.length) throw new CheckoutError("changed");
   await lockCartReferences(tx, current, "checkout");
   const slugs = [...new Set(current.map(({ slug }) => slug))].sort();
-  const rows = await tx.product.findMany({
-    where: { active: true, slug: { in: slugs } },
-    include: {
-      inventory: true,
-      images: { orderBy: { position: "asc" }, take: 1 },
-    },
-  });
-  const items = priceLines(
-    current,
-    rows.map((row) => ({
-      ...row,
-      image: row.images[0]?.url,
-      stock: row.inventory?.quantity ?? 0,
-      config: configSchema.parse(row.config),
-      compatibility: readCompatibility(row.compatibility),
-    })),
-    await readParts(tx),
-  );
+  const { products, parts } = await cartCatalog(current, tx);
+  const items = priceLines(current, products, parts);
   if (items.some((item) => !item.available))
     throw Error("Unavailable inventory");
   if (checkoutQuote(items) !== quote) throw new CheckoutError("changed");
@@ -79,4 +63,31 @@ export function snapshotCheckout(
   items: Awaited<ReturnType<typeof priceCheckout>>["items"],
 ) {
   return items.map(({ image, ...item }) => ({ ...item, image: image ?? null }));
+}
+
+export async function restoreOrderStock(
+  db: Prisma.TransactionClient,
+  snapshot: Prisma.JsonValue,
+) {
+  const items = z
+    .array(
+      z.object({
+        slug: slugSchema,
+        quantity: z.number().int().positive(),
+        partIds: z.array(slugSchema).default([]),
+      }),
+    )
+    .parse(snapshot);
+  for (const [partId, quantity] of demand(items)) {
+    await db.lampPart.update({
+      where: { id: partId },
+      data: { stock: { increment: quantity } },
+    });
+  }
+  for (const line of items.sort((a, b) => a.slug.localeCompare(b.slug))) {
+    await db.inventory.update({
+      where: { productSlug: line.slug },
+      data: { quantity: { increment: line.quantity } },
+    });
+  }
 }

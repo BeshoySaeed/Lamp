@@ -61,6 +61,8 @@ The optimized burst test passed all **5,303** HTTP requests and content checks. 
 
 The optimized build also completed a **70-second run at 30 workers**, with **10,212 requests**, **145.7 requests/s**, and **zero failures**. Suggestions took **164 ms at p95** and **228 ms at p99**. Full results took **575 ms at p95**, with a slower tail of **2.25 s at p99**. The 12 browser measurements taken during that run had a **655 ms** p95. The short and sustained runs both met the suggestions API gate and missed the visible-suggestion gate.
 
+The overnight follow-up lowered the header typing debounce from 180 ms to 120 ms. In the same 70-second, 30-worker local workload, **12,815 requests completed without failures**. Suggestions API p95 was **129.9 ms**, results-page p95 was **413 ms**, and the browser input-to-visible p95 was **468.4 ms** across 12 samples. This run met the 500 ms visible-suggestion target. The hosted network still needs its own check.
+
 Search Lighthouse performance was **98–100**, with LCP **1.77–1.89 s** and CLS **0**. The follow-up browser checks again returned 20 clean axe scans and no page overflow across the measured layouts. Publishing and withdrawing a temporary lamp and Journal guide confirmed that each change appeared in the next request to the warmed index.
 
 ## Updated scores
@@ -69,14 +71,14 @@ Search Lighthouse performance was **98–100**, with LCP **1.77–1.89 s** and C
 | --- | --- | --- |
 | Performance | **9/10 for local lab performance** | All six routes met the lab thresholds. The overall score still needs hosted measurements, production imagery, and field Core Web Vitals. |
 | Accessibility | **8/10 provisional** | The reported Shop issues were fixed, and the follow-up scans and selected keyboard paths passed. Manual screen-reader journeys remain the gate for 9. |
-| UX and discovery, search scope | **8/10 provisional** | Expected search results held under load. The optimized burst and 70-second runs met the suggestion API p95 ≤250 ms and results-page p95 ≤1 s gates. Visible header suggestions measured 541 ms and 655 ms p95 against a 500 ms gate. |
+| UX and discovery, search scope | **Local gates passed on latest run** | Under 30-worker sustained load, API suggestions reached 129.9 ms p95 and displayed header suggestions reached 468.4 ms p95. Hosted timings and field variability remain unverified. |
 | Mobile experience | **Layout gate passed** | No page-level horizontal overflow on the six core routes at 320, 390, 768, or 1440 px. Physical mobile Safari and Android Chrome remain unverified. |
 | SEO | **100/100 in five sampled Lighthouse SEO audits** | All 563 sitemap URLs in the expanded local catalog passed crawl and canonical checks. Normal catalog pages use distinct canonicals, and filtered variants stay out of the index. Public-domain verification and search indexing remain pending. |
 | Scalability | **Local search evidence recorded** | The 500-lamp catalog handled the tested search workload. Sustained hosted load and capacity limits remain unverified. |
 | Visual design, brand identity, animations, innovation, code quality, conversion potential | **No score change** | This run did not reassess these areas against their full gates. |
 | E-commerce functionality, security, production readiness | **No score change** | This run did not reassess account security, operational readiness, or readiness to take orders. Checkout and reviews remain deferred. |
 
-The next priority for search is the remaining input-to-visible latency in the header. Repeat the workload on hosted staging. Validate the critical flows with a screen reader and on physical phones before awarding the overall 9/10 scores.
+Repeat the workload on hosted staging. Validate the critical flows with a screen reader and on physical phones before awarding the overall 9/10 scores.
 
 ## SEO launch verification
 

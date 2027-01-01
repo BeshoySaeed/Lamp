@@ -6,6 +6,8 @@ import { money } from "@/lib/catalog";
 import { PageIntro } from "@/components/site";
 import { seo } from "@/lib/seo";
 import { orderItemsSchema } from "@/lib/schema";
+import { emailDeliveryConfig } from "@/lib/transactional-email";
+import { requestEmailVerification } from "@/app/account-security-actions";
 export const dynamic = "force-dynamic";
 export const metadata = seo(
   "Account",
@@ -17,14 +19,20 @@ export const metadata = seo(
 export default async function Account({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; page?: string }>;
 }) {
   const [user, query] = await Promise.all([currentUser(), searchParams]);
   if (user && db) {
+    const pageSize = 20;
+    const page = Math.max(
+      1,
+      Math.min(10000, Number.parseInt(query.page ?? "1", 10) || 1),
+    );
     const orders = await db.order.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 30,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize + 1,
       select: {
         id: true,
         items: true,
@@ -37,10 +45,12 @@ export default async function Account({
         paidAt: true,
       },
     });
-    const orderHistory = orders.map(({ items, ...order }) => ({
-      ...order,
-      items: orderItemsSchema.safeParse(items).data ?? [],
-    }));
+    const orderHistory = orders
+      .slice(0, pageSize)
+      .map(({ items, ...order }) => ({
+        ...order,
+        items: orderItemsSchema.safeParse(items).data ?? [],
+      }));
     const shippedSlugs = [
       ...new Set(
         orderHistory
@@ -76,6 +86,20 @@ export default async function Account({
             <button className="button dark">Sign out</button>
           </form>
         </div>
+        {emailDeliveryConfig() && (
+          <section className="section">
+            <h2>Account security</h2>
+            {user.emailVerifiedAt ? (
+              <p>Email verified</p>
+            ) : (
+              <form action={requestEmailVerification}>
+                <button className="button outline">
+                  Send email verification link
+                </button>
+              </form>
+            )}
+          </section>
+        )}
         <section className="section">
           <h2>Orders</h2>
           {orderHistory.length ? (
@@ -87,6 +111,9 @@ export default async function Account({
                   {money(x.total, x.currency)} ·{" "}
                   {x.status.toLowerCase().replaceAll("_", " ")}
                 </p>
+                <Link href={"/account/orders/" + x.id} className="arrow-link">
+                  View order {x.id.slice(0, 8).toUpperCase()}
+                </Link>
                 {x.trackingReference && (
                   <p>Tracking reference {x.trackingReference}</p>
                 )}
@@ -116,6 +143,21 @@ export default async function Account({
             <p>No orders yet.</p>
           )}
         </section>
+        {(page > 1 || orders.length > pageSize) && (
+          <nav className="actions" aria-label="Order history pages">
+            {page > 1 && (
+              <Link
+                href={page === 2 ? "/account" : "/account?page=" + (page - 1)}
+              >
+                Previous orders
+              </Link>
+            )}
+            <span>Page {page}</span>
+            {orders.length > pageSize && (
+              <Link href={"/account?page=" + (page + 1)}>More orders</Link>
+            )}
+          </nav>
+        )}
       </div>
     );
   }
@@ -134,7 +176,7 @@ export default async function Account({
         <p role="alert">
           {query.status === "setup"
             ? "The account service is not configured."
-            : "Check your email and password. Use at least 12 characters for a new account."}
+            : "Check your email, password, and authenticator code if required. Use at least 12 characters for a new account."}
         </p>
       )}
       <div className="detail-grid">
@@ -158,6 +200,21 @@ export default async function Account({
           <button className="button dark" disabled={!enabled}>
             Sign in
           </button>
+          <details>
+            <summary>Administrator sign-in</summary>
+            <label>
+              Authenticator code{" "}
+              <input
+                name="otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+              />
+            </label>
+          </details>
+          {emailDeliveryConfig() && (
+            <Link href="/account/security">Forgot your password?</Link>
+          )}
         </form>
         <form action={register} className="stack-form">
           <h2>Create account</h2>

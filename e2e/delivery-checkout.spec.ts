@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 test("an admin can add countries and city rates and fulfill a cash order", async ({
   page,
@@ -61,7 +62,8 @@ test("an admin can add countries and city rates and fulfill a cash order", async
   await settings.getByRole("button", { name: "Add country" }).click();
   await expect(page.getByRole("heading", { name: otherCountry })).toBeVisible();
 
-  const buyer = await browser.newPage({ baseURL });
+  const buyerContext = await browser.newContext({ baseURL });
+  const buyer = await buyerContext.newPage();
   try {
     await buyer.goto("/shop/forma");
     await buyer
@@ -70,24 +72,76 @@ test("an admin can add countries and city rates and fulfill a cash order", async
       .click();
     await expect(buyer.getByText("Added to shopping bag")).toBeVisible();
     await buyer.goto("/checkout");
-    await buyer
-      .getByRole("combobox", { name: "Country", exact: true })
-      .selectOption(countryCode);
+    const submit = buyer.getByRole("button", { name: "Place cash on delivery order" });
+    const country = buyer.getByRole("combobox", { name: "Country", exact: true });
+    const district = buyer.getByRole("combobox", { name: "Delivery city or district" });
+    const payment = buyer.getByLabel("Payment method");
+    const phone = buyer.getByLabel("Phone", { exact: true });
+    const postal = buyer.getByLabel("Postal code (optional)");
+    await submit.click();
+    for (const [label, error] of [
+      ["Full name", /Enter your full name/],
+      ["Email", /Enter a valid email address/],
+      ["Country", /Choose a delivery country/],
+      ["Phone", /Enter a valid phone number/],
+      ["Street address", /Enter your street address/],
+    ] as const) {
+      const field = buyer.getByLabel(label, { exact: true });
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toHaveAccessibleDescription(error);
+    }
+    await expect(buyer.getByLabel("Full name")).toBeFocused();
+    await country.selectOption(countryCode);
     await expect(buyer.getByText("EGP 480", { exact: true })).toBeVisible();
-    await buyer
-      .getByRole("combobox", { name: "Country", exact: true })
-      .selectOption("EG");
-    await buyer
-      .getByRole("combobox", { name: "Delivery city or district" })
-      .selectOption({ label: city + ", Cairo" });
-    await expect(buyer.getByText("EGP 380.50", { exact: true })).toBeVisible();
+    const region = buyer.getByLabel("State or governorate (optional)");
+    await region.evaluate((input) => input.removeAttribute("maxlength"));
+    await postal.evaluate((input) => input.removeAttribute("maxlength"));
+    await region.fill("A".repeat(81));
+    await postal.fill("1".repeat(17));
+    await payment.evaluate((input: HTMLSelectElement) => {
+      input.add(new Option("Unavailable fixture", "UNAVAILABLE", false, true));
+    });
+    await submit.click();
+    for (const [field, error] of [
+      [buyer.getByLabel("City", { exact: true }), /Enter your city/],
+      [region, /Use 80 characters or fewer/],
+      [postal, /Use 16 characters or fewer/],
+      [payment, /Choose a payment method/],
+    ] as const) {
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toHaveAccessibleDescription(error);
+    }
+    await postal.fill("11511");
+    await country.selectOption("EG");
     await buyer.getByLabel("Full name").fill("Delivery Customer");
     await buyer.getByLabel("Email").fill(testEmail);
-    await buyer.getByLabel("Phone").fill("01012345678");
+    await phone.fill("999");
     await buyer.getByLabel("Street address").fill("12 Delivery Test Street");
-    await buyer
-      .getByRole("button", { name: "Place cash on delivery order" })
-      .click();
+    await submit.click();
+    await expect(district).toHaveAccessibleDescription(/Choose a delivery city or district/);
+    await district.selectOption({ label: city + ", Cairo" });
+    const districtId = await district.inputValue();
+    await expect(buyer.getByText("EGP 380.50", { exact: true })).toBeVisible();
+    await submit.click();
+    await expect(phone).toHaveAccessibleDescription(/Enter a valid Egyptian mobile number/);
+    await expect(phone).toBeFocused();
+    await expect(phone).toHaveValue("999");
+    await expect(buyer.getByLabel("Full name")).toHaveValue("Delivery Customer");
+    await expect(buyer.getByLabel("Email")).toHaveValue(testEmail);
+    await expect(buyer.getByLabel("Street address")).toHaveValue("12 Delivery Test Street");
+    await expect(postal).toHaveValue("11511");
+    await expect(country).toHaveValue("EG");
+    await expect(district).toHaveValue(districtId);
+    await expect(payment).toHaveValue("CASH_ON_DELIVERY");
+    await buyer.setViewportSize({ width: 320, height: 844 });
+    expect(await buyer.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(320);
+    const accessibility = await new AxeBuilder({ page: buyer })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+    await phone.fill("01012345678");
+    await submit.click();
     await expect(
       buyer.getByRole("heading", { name: "Test order confirmed" }),
     ).toBeVisible();
@@ -100,13 +154,38 @@ test("an admin can add countries and city rates and fulfill a cash order", async
     ).toBeVisible();
     await row.getByText("Delivery address").click();
     await expect(row.getByText(city, { exact: true })).toBeVisible();
+    await row.getByLabel("Tracking reference").fill("VESPER-TRACK-QA");
+    await row
+      .getByLabel("Carrier tracking link")
+      .fill("https://carrier.example.test/qa");
     await row.getByRole("button", { name: "Update", exact: true }).click();
     await expect(row.getByText("Shipped", { exact: true })).toBeVisible();
+    await buyer.reload();
+    await expect(
+      buyer.getByRole("link", { name: "Track shipment" }),
+    ).toHaveAttribute("href", "https://carrier.example.test/qa");
     await row.getByLabel("Cash collected").check();
     await row.getByRole("button", { name: "Mark delivered" }).click();
     await page.getByRole("link", { name: "Paid", exact: true }).click();
     await expect(row.getByText("Delivered", { exact: true })).toBeVisible();
+    await row.getByText("Record full refund", { exact: true }).click();
+    await row.getByLabel("Refund reference").fill("QA-cash-refund");
+    await row.getByLabel("Full refund already completed").check();
+    await row
+      .getByLabel("Return these items and parts to saleable stock")
+      .check();
+    await row
+      .getByRole("button", { name: "Record refund", exact: true })
+      .click();
+    await expect(row.getByText("Refunded", { exact: true })).toBeVisible();
+    await expect(
+      row.getByText("Refund reference QA-cash-refund"),
+    ).toBeVisible();
+    await buyer.reload();
+    await expect(
+      buyer.getByRole("heading", { name: "Order refunded" }),
+    ).toBeVisible();
   } finally {
-    await buyer.close();
+    await buyerContext.close();
   }
 });

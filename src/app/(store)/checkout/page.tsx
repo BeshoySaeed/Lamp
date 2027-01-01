@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import Link from "@/components/activity-link";
 import { ArrowUpRight } from "lucide-react";
-import { checkout } from "@/app/actions";
 import { cartSummary, checkoutQuote } from "@/lib/commerce";
 import { money } from "@/lib/catalog";
 import { Breadcrumbs, PageIntro } from "@/components/site";
 import { seo } from "@/lib/seo";
 import { currentUser } from "@/auth";
 import { db } from "@/lib/db";
-import { PlaceOrderButton } from "@/components/place-order-button";
+import { PreviewCheckoutForm } from "@/components/preview-checkout-form";
 import { DeliveryCheckout } from "@/components/delivery-checkout";
 import { egyptCheckoutMode } from "@/lib/egypt-delivery";
 import { paymobConfig } from "@/lib/paymob";
@@ -107,6 +106,11 @@ export default async function Checkout({
               : "Test checkout. No payment will be collected."
         }
       />
+      {data.items.length > 0 && (
+        <Link href="/shipping-returns" className="form-note">
+          Delivery and return information
+        </Link>
+      )}
       {query.status && Object.hasOwn(messages, query.status) && (
         <p role="alert">{messages[query.status]}</p>
       )}
@@ -134,74 +138,14 @@ export default async function Checkout({
         </Link>
       ) : data.items.length ? (
         <div className="detail-grid">
-          <form action={checkout} className="stack-form">
-            <input type="hidden" name="token" value={randomUUID()} />
-            <input
-              type="hidden"
-              name="quote"
-              value={checkoutQuote(data.items)}
-            />
-            <label>
-              Full name
-              <input
-                name="name"
-                required
-                minLength={2}
-                maxLength={100}
-                autoComplete="name"
-                defaultValue={user?.name}
-              />
-            </label>
-            <label>
-              Email
-              <input
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                defaultValue={user?.email}
-              />
-            </label>
-            <label>
-              Street address
-              <input
-                name="address"
-                required
-                minLength={5}
-                maxLength={180}
-                autoComplete="street-address"
-              />
-            </label>
-            <label>
-              City
-              <input
-                name="city"
-                required
-                minLength={2}
-                maxLength={100}
-                autoComplete="address-level2"
-              />
-            </label>
-            <label>
-              Postal code
-              <input
-                name="postal"
-                required
-                minLength={3}
-                maxLength={15}
-                autoComplete="postal-code"
-              />
-            </label>
-            {!!db && (
-              <label>
-                Discount code (optional)
-                <input name="discount" maxLength={32} />
-              </label>
-            )}
-            <PlaceOrderButton
-              unavailable={data.items.some((x) => !x.available)}
-            />
-          </form>
+          <PreviewCheckoutForm
+            token={randomUUID()}
+            quote={checkoutQuote(data.items)}
+            userName={user?.name}
+            userEmail={user?.email}
+            discount={!!db}
+            unavailable={data.items.some((item) => !item.available)}
+          />
           <section>
             <h2>Order summary</h2>
             {summary}

@@ -2,6 +2,7 @@ import Link from "@/components/activity-link";
 import { Breadcrumbs, PageIntro, StructuredData } from "@/components/site";
 import { shippingReturnsTopic } from "@/lib/contact-topics";
 import { crumbData, seo } from "@/lib/seo";
+import { getServicePolicy } from "@/lib/editorial";
 
 const title = "Shipping & Returns";
 const path = "/shipping-returns";
@@ -11,8 +12,11 @@ const contactPath =
   "/contact?" + new URLSearchParams({ topic: shippingReturnsTopic });
 
 export const metadata = seo(title, description, path);
+export const dynamic = "force-dynamic";
 
-export default function ShippingReturnsPage() {
+export default async function ShippingReturnsPage() {
+  const draft = await getServicePolicy();
+  const policy = draft?.published ? draft : null;
   return (
     <div className="wrap page">
       <Breadcrumbs items={[{ label: title }]} />
@@ -21,6 +25,9 @@ export default function ShippingReturnsPage() {
       <div className="faq-sections">
         <section className="support-section" aria-labelledby="delivery-heading">
           <h2 id="delivery-heading">Delivery</h2>
+          {policy?.delivery && (
+            <p className="whitespace-pre-line">{policy.delivery}</p>
+          )}
           <p>
             Choose your country and city or district at checkout to confirm
             delivery availability and see the fee before placing your order.
@@ -34,6 +41,9 @@ export default function ShippingReturnsPage() {
         </section>
         <section className="support-section" aria-labelledby="returns-heading">
           <h2 id="returns-heading">Returns</h2>
+          {policy?.returns && (
+            <p className="whitespace-pre-line">{policy.returns}</p>
+          )}
           <p>
             Contact us before sending a lamp or part back. Include your order
             number, the item you want to return and the reason for the return.
@@ -46,9 +56,21 @@ export default function ShippingReturnsPage() {
             can help if the studio asks for them.
           </p>
         </section>
+        {policy?.warranty && (
+          <section
+            className="support-section"
+            aria-labelledby="warranty-heading"
+          >
+            <h2 id="warranty-heading">Warranty and aftercare</h2>
+            <p className="whitespace-pre-line">{policy.warranty}</p>
+          </section>
+        )}
         <section className="support-section" aria-labelledby="help-heading">
           <h2 id="help-heading">Need help?</h2>
-          <p>Send the studio a shipping or returns question.</p>
+          <p>
+            Send the studio a question about shipping, returns or warranty
+            support.
+          </p>
           <Link className="button dark" href={contactPath}>
             Contact the studio
           </Link>

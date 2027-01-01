@@ -205,6 +205,9 @@ export default async function ProductPage({
           </p>
           <h1>{p.name}</h1>
           <p>{p.summary}</p>
+          <Link href="/shipping-returns" className="form-note">
+            Delivery, returns and warranty
+          </Link>
           {!hasPhoto && (
             <p className="form-note">Product photos aren’t available yet.</p>
           )}

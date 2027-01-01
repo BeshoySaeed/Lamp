@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminDatabase } from "@/lib/admin";
+import { servicePolicySchema } from "@/lib/editorial";
 import {
   guideContentSchema,
   guideStepLimit,
@@ -13,6 +14,23 @@ import {
 import { slugSchema } from "@/lib/schema";
 import { Prisma } from "@/generated/prisma/client";
 
+export async function saveServicePolicy(form: FormData) {
+  const db = await adminDatabase();
+  const value = servicePolicySchema.safeParse({
+    delivery: form.get("delivery"),
+    returns: form.get("returns"),
+    warranty: form.get("warranty"),
+    published: form.get("published") === "on",
+  });
+  if (!value.success) redirect("/admin/content?status=invalid#service-policy");
+  await db.editorialContent.upsert({
+    where: { key: "service-policy" },
+    create: { key: "service-policy", value: value.data },
+    update: { value: value.data },
+  });
+  revalidatePath("/shipping-returns");
+  redirect("/admin/content?status=saved#service-policy");
+}
 export async function saveHomeContent(form: FormData) {
   const db = await adminDatabase();
   const parsed = homeContentSchema.safeParse(Object.fromEntries(form));

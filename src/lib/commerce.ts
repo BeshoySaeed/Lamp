@@ -5,7 +5,12 @@ import type { Prisma } from "../generated/prisma/client";
 import { lockCartReferences } from "./catalog-locks";
 import { localStore } from "./local";
 import { sampleProducts, type Product } from "./catalog";
-import { cartSchema, readCompatibility, type CartLine } from "./schema";
+import {
+  cartSchema,
+  configSchema,
+  readCompatibility,
+  type CartLine,
+} from "./schema";
 import {
   configurationQuote,
   demand,
@@ -84,10 +89,7 @@ export async function updateCart(
       const items = merge(cartSchema.parse(cart.items), line, operation);
       if (operation !== "remove") {
         await lockCartReferences(tx, [line], "cart");
-        const [products, parts] = await Promise.all([
-          liveProducts(tx),
-          readParts(tx),
-        ]);
+        const { products, parts } = await cartCatalog(items, tx);
         ensureAvailable(items, line, products, parts, expectedUnit);
       }
       await tx.cart.update({ where: { id }, data: { items } });
@@ -145,22 +147,55 @@ function ensureAvailable(
 }
 export async function liveProducts(
   connection: Pick<Prisma.TransactionClient, "product"> | null = db,
+  slugs?: string[],
 ): Promise<SellableLamp[]> {
   if (!connection) return sampleProducts;
+  if (slugs?.length === 0) return [];
   const rows = await connection.product.findMany({
-    where: { active: true },
-    include: {
-      inventory: true,
-      images: { orderBy: { position: "asc" }, take: 1 },
+    where: { active: true, slug: slugs ? { in: slugs } : undefined },
+    select: {
+      slug: true,
+      name: true,
+      price: true,
+      customizable: true,
+      compatibility: true,
+      config: true,
+      inventory: { select: { quantity: true } },
+      images: { orderBy: { position: "asc" }, take: 1, select: { url: true } },
     },
   });
-  return rows.map((row) => ({
-    ...row,
-    image: row.images[0]?.url,
-    stock: row.inventory?.quantity ?? 0,
-    config: row.config as Product["config"],
-    compatibility: readCompatibility(row.compatibility),
-  }));
+  return rows.flatMap((row) => {
+    const config = configSchema.safeParse(row.config).data;
+    return config
+      ? [
+          {
+            ...row,
+            image: row.images[0]?.url,
+            stock: row.inventory?.quantity ?? 0,
+            config,
+            compatibility: readCompatibility(row.compatibility),
+          },
+        ]
+      : [];
+  });
+}
+
+export async function cartCatalog(
+  lines: CartLine[],
+  connection: Pick<
+    Prisma.TransactionClient,
+    "product" | "lampPart"
+  > | null = db,
+) {
+  const products = await liveProducts(connection, [
+    ...new Set(lines.map(({ slug }) => slug)),
+  ]);
+  const ids = [
+    ...new Set(
+      [...lines, ...products].flatMap(({ config }) => Object.values(config)),
+    ),
+  ];
+  return { products, parts: await readParts(connection, ids) };
 }
 
 export function priceLines(
@@ -203,12 +238,10 @@ export function priceLines(
 }
 
 export async function cartSummary() {
-  const [{ lines }, available, parts] = await Promise.all([
-    readCart(),
-    liveProducts(),
-    readParts(),
-  ]);
-  const items = priceLines(lines, available, parts);
+  const { lines } = await readCart();
+  if (!lines.length) return { items: [], total: 0 };
+  const { products, parts } = await cartCatalog(lines);
+  const items = priceLines(lines, products, parts);
   return {
     items,
     total: items.reduce((sum, line) => sum + line.unit * line.quantity, 0),

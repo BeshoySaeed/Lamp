@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { z } from "zod";
 import { db } from "./db";
 import {
   defaultHomeContent,
@@ -13,6 +14,26 @@ import { photoURL } from "./media-types";
 const editorialRows = cache(async () =>
   db ? await db.editorialContent.findMany() : [],
 );
+
+export const servicePolicyFields = {
+  delivery: "Delivery timing and service areas",
+  returns: "Return terms",
+  warranty: "Warranty and aftercare",
+} as const;
+
+export const servicePolicySchema = z.object({
+  delivery: z.string().trim().max(2000),
+  returns: z.string().trim().max(2000),
+  warranty: z.string().trim().max(2000),
+  published: z.boolean(),
+});
+
+export const getServicePolicy = cache(async () => {
+  const row = (await editorialRows()).find(
+    ({ key }) => key === "service-policy",
+  );
+  return servicePolicySchema.safeParse(row?.value).data;
+});
 
 export async function getHomeContent() {
   const row = (await editorialRows()).find(({ key }) => key === "home");

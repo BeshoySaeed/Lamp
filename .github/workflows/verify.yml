@@ -1,0 +1,61 @@
+name: Verify storefront
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vesper
+          POSTGRES_PASSWORD: vesper-ci
+          POSTGRES_DB: vesper_checkout_qa_ci
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U vesper -d vesper_checkout_qa_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://vesper:vesper-ci@127.0.0.1:5432/vesper_checkout_qa_ci
+      VESPER_CHECKOUT_TEST_DATABASE: postgresql://vesper:vesper-ci@127.0.0.1:5432/vesper_checkout_qa_ci
+      VESPER_DELETE_TEST_DATABASE: postgresql://vesper:vesper-ci@127.0.0.1:5432/vesper_delete_test_ci
+      APP_URL: http://127.0.0.1:3127
+      AUTH_URL: http://127.0.0.1:3127
+      AUTH_SECRET: ci-only-auth-secret-for-disposable-browser-tests
+      PAYMENT_MODE: egypt-sandbox
+      ADMIN_MFA_ENCRYPTION_KEY: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
+      TEST_DELIVERY_SANDBOX: "1"
+      ADMIN_EMAIL: admin-ci@example.test
+      ADMIN_PASSWORD: DisposableAdminOnly-994!
+      CHECKOUT_QA_ADMIN_EMAIL: admin-ci@example.test
+      CHECKOUT_QA_ADMIN_PASSWORD: DisposableAdminOnly-994!
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Migrate and seed disposable databases
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db = new pg.Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); await db.query("CREATE DATABASE vesper_delete_test_ci"); await db.end();'
+          npm run db:deploy
+          npm run db:seed
+          DATABASE_URL="$VESPER_DELETE_TEST_DATABASE" npm run db:deploy
+          DATABASE_URL="$VESPER_DELETE_TEST_DATABASE" npm run db:seed
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Verify critical browser journeys
+        run: npm run e2e -- e2e/account-security.spec.ts e2e/delivery-checkout.spec.ts e2e/header-search.spec.ts e2e/catalog-seo.spec.ts e2e/seo-crawl.spec.ts

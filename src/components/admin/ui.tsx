@@ -87,4 +87,5 @@ export const orderStatuses = {
   SHIPPED: { label: "Shipped", tone: "good" },
   DELIVERED: { label: "Delivered", tone: "good" },
   CANCELLED: { label: "Cancelled", tone: "neutral" },
+  REFUNDED: { label: "Refunded", tone: "neutral" },
 } as const;

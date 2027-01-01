@@ -60,26 +60,55 @@ test("checkout catches changed bags and reviews require fulfillment and moderati
       page.getByRole("status").filter({ hasText: "Added to shopping bag" }),
     ).toBeAttached();
     await page.goto("/checkout");
+    const checkout = page.getByRole("button", { name: "Place test order" });
+    for (const [label, value] of [
+      ["Full name", "A"],
+      ["Email", "bad-email"],
+      ["Street address", "10"],
+      ["City", "X"],
+      ["Postal code", "1"],
+    ] as const) {
+      await page.getByLabel(label, { exact: true }).fill(value);
+    }
+    await checkout.click();
+    for (const [label, error] of [
+      ["Full name", /Enter your full name/],
+      ["Email", /Enter a valid email address/],
+      ["Street address", /Enter your street address/],
+      ["City", /Enter your city/],
+      ["Postal code", /Enter a postal code/],
+    ] as const) {
+      const field = page.getByLabel(label, { exact: true });
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toHaveAccessibleDescription(error);
+    }
+    await expect(page.getByLabel("Full name")).toBeFocused();
+    await expect(page.getByLabel("Email", { exact: true })).toHaveValue("bad-email");
     const bag = await page.context().newPage();
     await bag.goto("/cart");
     await bag.getByRole("button", { name: "Increase Forma quantity" }).click();
     await expect(bag.locator(".subtotal")).toContainText("EGP 560");
     await bag.close();
     await fillShipping(page, email);
-    await page.getByRole("button", { name: "Place test order" }).click();
+    await checkout.click();
     await expect(
       page
         .getByRole("alert")
         .filter({ hasText: "Your bag or its prices changed" }),
     ).toBeVisible();
-    await fillShipping(page, email);
-    await page.getByLabel("Discount code").fill("INVALID-CHECKOUT-CODE");
-    await page.getByRole("button", { name: "Place test order" }).click();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "invalid or expired" }),
-    ).toBeVisible();
-    await fillShipping(page, email);
-    await page.getByRole("button", { name: "Place test order" }).click();
+    await expect(page.getByLabel("Street address")).toHaveValue("12 Test Street");
+    const discount = page.getByLabel("Discount code");
+    await discount.fill("INVALID-CHECKOUT-CODE");
+    await checkout.click();
+    await expect(discount).toHaveAccessibleDescription(/invalid or expired/);
+    await expect(discount).toBeFocused();
+    await expect(discount).toHaveValue("INVALID-CHECKOUT-CODE");
+    await expect(page.getByLabel("Full name")).toHaveValue("Lighting Customer");
+    await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
+    await expect(page.getByLabel("City")).toHaveValue("Seattle");
+    await expect(page.getByLabel("Postal code")).toHaveValue("98101");
+    await discount.clear();
+    await checkout.click();
     await expect(
       page.getByRole("heading", { name: "Test order confirmed" }),
     ).toBeVisible();

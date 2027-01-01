@@ -8,6 +8,7 @@ import { seo } from "@/lib/seo";
 import { orderItemsSchema } from "@/lib/schema";
 import { currentUser } from "@/auth";
 import { cartCookie } from "@/lib/commerce";
+import { resumeCardPayment } from "@/app/delivery-checkout-actions";
 
 export const metadata = seo(
   "Order confirmation",
@@ -17,8 +18,16 @@ export const metadata = seo(
   true,
 );
 
-export default async function Receipt() {
-  const [jar, user] = await Promise.all([cookies(), currentUser()]);
+export default async function Receipt({
+  searchParams,
+}: {
+  searchParams: Promise<{ payment?: string }>;
+}) {
+  const [jar, user, query] = await Promise.all([
+    cookies(),
+    currentUser(),
+    searchParams,
+  ]);
   const id = jar.get("vesper_receipt")?.value;
   const cartId = jar.get(cartCookie)?.value;
   const valid = id && /^[a-f\d-]{36}$/i.test(id);
@@ -34,12 +43,14 @@ export default async function Receipt() {
             isTest: true,
             paymentMethod: true,
             paymentUrl: true,
+            paymentOrderId: true,
             paymentExpiresAt: true,
             checkoutCartId: true,
             userId: true,
             paidAt: true,
             status: true,
             trackingReference: true,
+            trackingUrl: true,
           },
         })
       : null;
@@ -72,42 +83,62 @@ export default async function Receipt() {
               paymentMethod: "TEST",
               status: "TEST_CONFIRMED",
               paymentUrl: null,
+              paymentOrderId: null,
               paymentExpiresAt: null,
               paidAt: null,
               trackingReference: null,
+              trackingUrl: null,
             };
           })()
         : null;
   const items = orderItemsSchema.safeParse(order?.items).data ?? [];
   const pending = order?.status === "AWAITING_PAYMENT";
   const cancelled = order?.status === "CANCELLED";
+  const refunded = order?.status === "REFUNDED";
   const link =
     pending && order?.paymentExpiresAt && order.paymentExpiresAt > new Date()
       ? order.paymentUrl
       : null;
+  const canPrepare =
+    pending &&
+    !order?.paymentOrderId &&
+    !!order?.paymentExpiresAt &&
+    order.paymentExpiresAt > new Date();
   const heading = !order
     ? "Order confirmation"
-    : cancelled
-      ? "Order cancelled"
-      : pending
-        ? "Awaiting card payment"
-        : order.isTest
-          ? "Test order confirmed"
-          : "Order confirmed";
+    : refunded
+      ? "Order refunded"
+      : cancelled
+        ? "Order cancelled"
+        : pending
+          ? "Awaiting card payment"
+          : order.isTest
+            ? "Test order confirmed"
+            : "Order confirmed";
   const description = !order
     ? "There is no recent receipt for this browser."
-    : cancelled
-      ? "Contact Vesper if you need help with this order."
-      : pending
-        ? "Your order will be confirmed after Paymob verifies the payment."
-        : order.isTest
-          ? "Your order was saved in test mode. No charge was made."
-          : order.paymentMethod === "CASH_ON_DELIVERY" && !order.paidAt
-            ? "Pay the order total in cash when your order arrives."
-            : "Your payment has been confirmed.";
+    : refunded
+      ? "Vesper recorded a full refund for this order."
+      : cancelled
+        ? "Contact Vesper if you need help with this order."
+        : pending
+          ? canPrepare
+            ? "Your order is saved. Continue to Paymob to pay by card."
+            : "Your order will be confirmed after Paymob verifies the payment."
+          : order.isTest
+            ? "Your order was saved in test mode. No charge was made."
+            : order.paymentMethod === "CASH_ON_DELIVERY" && !order.paidAt
+              ? "Pay the order total in cash when your order arrives."
+              : "Your payment has been confirmed.";
   return (
     <div className="wrap page">
       <PageIntro title={heading} description={description} />
+      {query.payment === "unavailable" && pending && (
+        <p role="alert">
+          Paymob is temporarily unavailable. Try again or contact Vesper about
+          your order.
+        </p>
+      )}
       {order && (
         <section aria-labelledby="receipt-order">
           <h2 id="receipt-order">Order {id?.slice(0, 8).toUpperCase()}</h2>
@@ -141,8 +172,18 @@ export default async function Receipt() {
           {order.trackingReference && (
             <p>Tracking reference {order.trackingReference}</p>
           )}
+          {order.trackingUrl && (
+            <a href={order.trackingUrl} rel="noreferrer" className="arrow-link">
+              Track shipment
+            </a>
+          )}
           {pending && (
             <div className="actions">
+              {canPrepare && (
+                <form action={resumeCardPayment}>
+                  <button className="button dark">Continue to Paymob</button>
+                </form>
+              )}
               {link && (
                 <a href={link} className="button dark" rel="noreferrer">
                   Return to Paymob

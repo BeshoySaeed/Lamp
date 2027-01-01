@@ -16,6 +16,7 @@ enum OrderStatus {
   SHIPPED
   DELIVERED
   CANCELLED
+  REFUNDED
 }
 
 enum OrderPaymentMethod {
@@ -29,10 +30,24 @@ model User {
   name         String
   passwordHash String
   role         Role @default(CUSTOMER)
+  emailVerifiedAt DateTime?
+  sessionVersion Int @default(0)
+  mfaSecret    String?
+  mfaLastStep  Int?
   createdAt    DateTime @default(now())
   orders       Order[]
   lists        Wishlist[]
   reviews      Review[]
+  accountLinks AccountLink[]
+}
+model AccountLink {
+  digest String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose String
+  expiresAt DateTime
+  @@index([userId, purpose])
+  @@index([expiresAt])
 }
 model Category {
   slug        String @id
@@ -130,11 +145,34 @@ model Order {
   paymentTransactionId String? @unique
   paymentUrl String?
   paymentExpiresAt DateTime?
+  paymentSetupLeaseUntil DateTime?
   paidAt DateTime?
+  refundedAt DateTime?
+  refundReference String?
   trackingReference String?
+  trackingUrl String?
   status      OrderStatus @default(TEST_CONFIRMED)
   createdAt   DateTime @default(now())
+  messages    OrderMessage[]
   @@index([userId, createdAt])
+  @@index([isTest, createdAt])
+  @@index([isTest, paidAt])
+  @@index([isTest, refundedAt])
+}
+model OrderMessage {
+  id            String @id
+  orderId       String
+  order         Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recipient     String
+  subject       String
+  body          String
+  attempts      Int @default(0)
+  availableAt   DateTime @default(now())
+  leaseUntil    DateTime?
+  sentAt        DateTime?
+  failedAt      DateTime?
+  createdAt     DateTime @default(now())
+  @@index([sentAt, failedAt, availableAt])
 }
 model Review {
   id          String @id @default(cuid())

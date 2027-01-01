@@ -3,8 +3,10 @@ import { z } from "zod";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { adminDatabase } from "@/lib/admin";
+import { enqueueOrderMessage } from "@/lib/order-messages";
+import { restoreOrderStock } from "@/lib/checkout-stock";
 import { Prisma } from "@/generated/prisma/client";
-import { chosenParts, demand } from "@/lib/part-stock";
+import { chosenParts } from "@/lib/part-stock";
 import { readParts } from "@/lib/parts-store";
 import {
   slugSchema,
@@ -264,25 +266,74 @@ export async function saveOrder(form: FormData) {
   const tx = await adminDatabase();
   const id = z.uuid().parse(form.get("id"));
   const status = z
-    .enum(["SHIPPED", "DELIVERED", "CANCELLED"])
+    .enum(["SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"])
     .parse(form.get("status"));
   const tracking = z
     .string()
     .trim()
     .max(120)
     .parse(form.get("tracking") ?? "");
+  const trackingUrl = z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => {
+      if (!value) return true;
+      const link = URL.parse(value);
+      return link?.protocol === "https:" && !link.username && !link.password;
+    })
+    .safeParse(form.get("trackingUrl") ?? "");
+  if (!trackingUrl.success) redirect("/admin/orders?status=blocked");
   const saved = await tx.$transaction(async (db) => {
     await db.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
     const order = await db.order.findUnique({ where: { id } });
     if (!order) return false;
+    if (status === "REFUNDED") {
+      const reference = z
+        .string()
+        .trim()
+        .min(2)
+        .max(120)
+        .safeParse(form.get("refundReference"));
+      if (
+        !order.paidAt ||
+        order.refundedAt ||
+        !reference.success ||
+        !["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(
+          order.status,
+        ) ||
+        form.get("refundConfirmed") !== "on"
+      )
+        return false;
+      const refunded = await db.order.update({
+        where: { id },
+        data: {
+          status,
+          refundedAt: new Date(),
+          refundReference: reference.data,
+          paymentUrl: null,
+        },
+      });
+      if (order.status !== "CANCELLED" && form.get("restock") === "on")
+        await restoreOrderStock(db, order.items);
+      await enqueueOrderMessage(db, refunded, "refunded");
+      return true;
+    }
     if (
       status === "SHIPPED" &&
       (order.status === "TEST_CONFIRMED" || order.status === "CONFIRMED")
     ) {
-      await db.order.update({
+      const shipped = await db.order.update({
         where: { id },
-        data: { status, trackingReference: tracking || null },
+        data: {
+          status,
+          trackingReference: tracking || null,
+          trackingUrl: trackingUrl.data || null,
+        },
       });
+      if (order.status === "CONFIRMED")
+        await enqueueOrderMessage(db, shipped, "confirmed");
+      await enqueueOrderMessage(db, shipped, "shipped");
       return true;
     }
     if (status === "DELIVERED" && order.status === "SHIPPED") {
@@ -291,7 +342,7 @@ export async function saveOrder(form: FormData) {
         form.get("cashCollected") !== "on"
       )
         return false;
-      await db.order.update({
+      const delivered = await db.order.update({
         where: { id },
         data: {
           status,
@@ -301,13 +352,14 @@ export async function saveOrder(form: FormData) {
               : order.paidAt,
         },
       });
+      await enqueueOrderMessage(db, delivered, "delivered");
       return true;
     }
     const unpaidReservation =
       order.status === "AWAITING_PAYMENT" &&
       !!order.paymentExpiresAt &&
       order.paymentExpiresAt < new Date() &&
-      form.get("reconciled") === "on";
+      (!order.paymentOrderId || form.get("reconciled") === "on");
     if (
       status !== "CANCELLED" ||
       order.paidAt ||
@@ -318,32 +370,12 @@ export async function saveOrder(form: FormData) {
       )
     )
       return false;
-    await db.order.update({
+    const cancelled = await db.order.update({
       where: { id },
       data: { status, paymentUrl: null },
     });
-    const items = z
-      .array(
-        z.object({
-          slug: slugSchema,
-          quantity: z.number().int().positive(),
-          partIds: z.array(slugSchema).optional(),
-        }),
-      )
-      .parse(order.items);
-    for (const [partId, quantity] of demand(
-      items.map((item) => ({ ...item, partIds: item.partIds ?? [] })),
-    )) {
-      await db.lampPart.update({
-        where: { id: partId },
-        data: { stock: { increment: quantity } },
-      });
-    }
-    for (const line of items.sort((a, b) => a.slug.localeCompare(b.slug)))
-      await db.inventory.update({
-        where: { productSlug: line.slug },
-        data: { quantity: { increment: line.quantity } },
-      });
+    await enqueueOrderMessage(db, cancelled, "cancelled");
+    await restoreOrderStock(db, order.items);
     return true;
   });
   if (!saved) redirect("/admin/orders?status=blocked");

@@ -47,6 +47,7 @@ export const orderItemsSchema = z.array(
     slug: slugSchema,
     name: z.string(),
     configuration: z.string(),
+    config: z.unknown().optional(),
     quantity: z.number().int().positive(),
     unit: z.number().int().nonnegative(),
   }),
